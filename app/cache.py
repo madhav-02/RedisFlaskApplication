@@ -79,3 +79,8 @@ def count_click(code):
     all counted. A missing counter starts at 0.
     """
     get_redis().incr(clicks_key(code))
+
+
+def get_clicks(code):
+    """Return the number of clicks counted in Redis for this link."""
+    return int(get_redis().get(clicks_key(code)) or 0)

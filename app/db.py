@@ -4,6 +4,7 @@ import atexit
 
 import psycopg
 from flask import current_app
+from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 
@@ -84,3 +85,13 @@ def delete_link(code):
     with get_connection() as conn:
         result = conn.execute("DELETE FROM links WHERE code = %s", (code,))
     return result.rowcount == 1
+
+
+def find_details(code):
+    """Return everything about a link as a dict, or None if there is no such link.
+
+    Unlike find_link, this also finds links that have expired.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor(row_factory=dict_row)
+        return cursor.execute("SELECT * FROM links WHERE code = %s", (code,)).fetchone()

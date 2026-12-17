@@ -56,6 +56,22 @@ def delete_link(code):
     return "", 204  # 204 means "done, and there is nothing to send back".
 
 
+@bp.get("/links/<code>/stats")
+def link_stats(code):
+    link = db.find_details(code) if code.isalnum() else None
+    if link is None:
+        return {"error": "Link not found"}, 404
+
+    expires_at = link["expires_at"]
+    return {
+        "code": code,
+        "url": link["url"],
+        "clicks": cache.get_clicks(code),
+        "created_at": link["created_at"].isoformat(),
+        "expires_at": expires_at.isoformat() if expires_at else None,
+    }
+
+
 @bp.get("/<code>")
 def follow_link(code):
     # Codes only have letters and digits, so anything else can't be a link.
