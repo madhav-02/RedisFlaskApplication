@@ -1,3 +1,5 @@
+import time
+
 from app import cache
 
 
@@ -31,4 +33,22 @@ def test_url_is_saved_under_a_link_key(app, redis_client):
 
 def test_url_that_was_never_saved_is_none(app, redis_client):
     with app.app_context():
+        assert cache.find_url("abc") is None
+
+
+def test_saved_url_expires_after_an_hour(app, redis_client):
+    with app.app_context():
+        cache.save_url("abc", "https://example.com")
+
+    # TTL is the number of seconds left. Allow a few for a slow computer.
+    assert 3590 <= redis_client.ttl("link:abc") <= 3600
+
+
+def test_expired_url_is_gone(app, redis_client, monkeypatch):
+    monkeypatch.setattr(cache, "LINK_TTL", 1)
+
+    with app.app_context():
+        cache.save_url("abc", "https://example.com")
+        time.sleep(1.1)
+
         assert cache.find_url("abc") is None

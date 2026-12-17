@@ -3,6 +3,8 @@
 import redis
 from flask import current_app
 
+LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
+
 
 def init_app(app):
     """Create one Redis client and share it across the whole app.
@@ -37,8 +39,8 @@ def link_key(code):
 
 
 def save_url(code, url):
-    """Remember the URL for this code."""
-    get_redis().set(link_key(code), url)
+    """Remember the URL for this code. Redis deletes it after LINK_TTL seconds."""
+    get_redis().set(link_key(code), url, ex=LINK_TTL)
 
 
 def find_url(code):
