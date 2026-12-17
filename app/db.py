@@ -2,6 +2,7 @@
 
 import atexit
 
+import psycopg
 from flask import current_app
 from psycopg_pool import ConnectionPool
 
@@ -30,3 +31,13 @@ def get_connection():
     pool. If the block raises an error, its changes are undone instead.
     """
     return current_app.extensions["db_pool"].connection()
+
+
+def is_healthy():
+    """Return True if Postgres answers a simple query."""
+    try:
+        with get_connection() as conn:
+            conn.execute("SELECT 1")
+        return True
+    except psycopg.Error:
+        return False
