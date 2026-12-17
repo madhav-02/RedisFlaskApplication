@@ -1,6 +1,9 @@
 services:
   redis:
     image: redis:7-alpine
+    # When memory is full, remove the least recently used keys, but only ones with
+    # an expiry time. Cached links have one. Click counts won't, so they are safe.
+    command: redis-server --maxmemory 100mb --maxmemory-policy volatile-lru
     ports:
       # 127.0.0.1 means only this computer can connect, not your whole network.
       - "127.0.0.1:6379:6379"

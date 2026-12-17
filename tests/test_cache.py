@@ -52,3 +52,10 @@ def test_expired_url_is_gone(app, redis_client, monkeypatch):
         time.sleep(1.1)
 
         assert cache.find_url("abc") is None
+
+
+def test_redis_only_evicts_keys_that_have_an_expiry(redis_client):
+    settings = redis_client.config_get("maxmemory*")
+
+    assert settings["maxmemory"] == str(100 * 1024 * 1024)
+    assert settings["maxmemory-policy"] == "volatile-lru"
