@@ -1,10 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
+import redis
 from flask import Blueprint, redirect, request
 
 from app import cache, db, links
 
 bp = Blueprint("api", __name__)
+
+
+@bp.errorhandler(redis.RedisError)
+def redis_is_down(error):
+    """Answer for routes that can't do their job without Redis."""
+    return {"error": "Redis is unavailable, try again soon"}, 503
 
 
 @bp.get("/health")

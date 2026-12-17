@@ -30,3 +30,16 @@ def test_redirects_still_work(broken_app):
     assert response.status_code == 302
     assert response.headers["Location"] == "https://example.com"
     assert response.headers["X-Cache"] == "MISS"
+
+
+def test_routes_that_need_redis_return_503(broken_app):
+    client = broken_app.test_client()
+    link = client.post("/links", json={"url": "https://example.com"}).get_json()
+
+    stats = client.get(f"/links/{link['code']}/stats")
+    leaderboard = client.get("/leaderboard")
+    delete = client.delete(f"/links/{link['code']}")
+
+    for response in (stats, leaderboard, delete):
+        assert response.status_code == 503
+        assert "error" in response.get_json()
