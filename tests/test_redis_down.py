@@ -2,7 +2,7 @@
 
 import pytest
 
-from app import cache, create_app, links
+from app import create_app, links
 
 
 @pytest.fixture
@@ -19,3 +19,14 @@ def test_links_are_still_found_in_postgres(broken_app):
         code = links.create_link("https://example.com")
 
         assert links.find_url(code) == ("https://example.com", False)
+
+
+def test_redirects_still_work(broken_app):
+    client = broken_app.test_client()
+    link = client.post("/links", json={"url": "https://example.com"}).get_json()
+
+    response = client.get(f"/{link['code']}")
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == "https://example.com"
+    assert response.headers["X-Cache"] == "MISS"

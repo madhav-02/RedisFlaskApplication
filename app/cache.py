@@ -94,11 +94,16 @@ def count_click(code):
     score in a sorted set, which Redis keeps in order from lowest to highest.
 
     The pipeline sends both commands in one trip and runs them together.
+
+    If Redis is down the click is not counted: opening the link matters more.
     """
-    with get_redis().pipeline() as pipe:
-        pipe.incr(clicks_key(code))
-        pipe.zincrby(LEADERBOARD_KEY, 1, code)
-        pipe.execute()
+    try:
+        with get_redis().pipeline() as pipe:
+            pipe.incr(clicks_key(code))
+            pipe.zincrby(LEADERBOARD_KEY, 1, code)
+            pipe.execute()
+    except redis.RedisError as error:
+        current_app.logger.warning("Could not count a click: %s", error)
 
 
 def get_clicks(code):
