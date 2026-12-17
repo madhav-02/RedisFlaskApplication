@@ -1,0 +1,74 @@
+# URL shortener
+
+A small API for learning how Redis is used in real backends. PostgreSQL stores
+the links permanently, and Redis is the fast layer in front of it.
+
+Built with Python 3.12, Flask, Redis 7, PostgreSQL 16 and pytest.
+
+## Run it
+
+You need [Docker](https://www.docker.com/) and [uv](https://docs.astral.sh/uv/).
+
+```bash
+docker compose up -d
+uv run flask --app app run --debug --port 5001
+```
+
+The `links` table is created automatically when the server starts.
+
+## Endpoints
+
+| Request | What it does |
+|---|---|
+| `GET /health` | Shows whether Redis and Postgres are reachable |
+| `POST /links` | Creates a short link |
+| `GET /<code>` | Redirects to the URL. `X-Cache` is `HIT` or `MISS` |
+| `GET /links/<code>/stats` | Shows the link's details and clicks |
+| `DELETE /links/<code>` | Deletes the link |
+| `GET /leaderboard` | Shows the 10 most clicked links |
+
+Create a link. `expires_in` is in seconds and is optional:
+
+```bash
+curl -X POST localhost:5001/links \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com", "expires_in": 86400}'
+```
+
+Move click counts from Redis to Postgres:
+
+```bash
+uv run flask --app app flush-clicks
+```
+
+Nothing runs this automatically. On a real server, schedule it every few minutes.
+
+## How Redis is used
+
+| Pattern | Keys | Commands | Code |
+|---|---|---|---|
+| Cache-aside with expiry | `link:<code>` | `GET`, `SET PX` | `find_url`, `save_url` |
+| Cache invalidation | `link:<code>` | `DEL` | `forget_link` |
+| Atomic counters | `clicks:<code>` | `INCR`, `GETDEL` | `count_click`, `take_clicks` |
+| Sorted set | `leaderboard` | `ZINCRBY`, `ZRANGE` | `count_click`, `top_links` |
+
+All of this is in `app/cache.py`.
+
+- **Eviction:** Redis is limited to 100 MB with `volatile-lru`, so it removes old
+  cached links but never click counts.
+- **Redis is down:** links can still be created and opened, using Postgres. Clicks
+  are not counted, and routes that need Redis return 503.
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+Both containers must be running. Tests use their own databases (`shortener_test`
+in Postgres and number 15 in Redis), so they never touch your links.
+
+## Not included
+
+There are no user accounts, so anyone who knows a code can delete that link. Run
+this on your own computer, not on a public server.
