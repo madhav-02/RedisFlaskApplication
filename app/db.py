@@ -55,10 +55,13 @@ def is_healthy():
         return False
 
 
-def save_link(code, url):
+def save_link(code, url, expires_at=None):
     """Save a new link. Raises UniqueViolation if the code is already taken."""
     with get_connection() as conn:
-        conn.execute("INSERT INTO links (code, url) VALUES (%s, %s)", (code, url))
+        conn.execute(
+            "INSERT INTO links (code, url, expires_at) VALUES (%s, %s, %s)",
+            (code, url, expires_at),
+        )
 
 
 def find_url(code):

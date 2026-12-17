@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from app.db import get_connection
@@ -82,3 +84,34 @@ def test_good_url_is_accepted(client, url):
 
     assert response.status_code == 201
     assert response.get_json()["url"] == url
+
+
+def test_link_never_expires_by_default(client):
+    response = client.post("/links", json={"url": "https://example.com"})
+
+    assert response.get_json()["expires_at"] is None
+
+
+def test_expiry_is_returned_and_saved(app, client):
+    body = client.post(
+        "/links", json={"url": "https://example.com", "expires_in": 3600}
+    ).get_json()
+    expires_at = datetime.fromisoformat(body["expires_at"])
+
+    time_left = expires_at - datetime.now(timezone.utc)
+    assert timedelta(seconds=3590) < time_left <= timedelta(seconds=3600)
+    with app.app_context():
+        with get_connection() as conn:
+            saved = conn.execute("SELECT expires_at FROM links").fetchone()[0]
+    assert saved == expires_at
+
+
+@pytest.mark.parametrize("expires_in", [0, -5, 1.5, "60", True, [], 10**12])
+def test_bad_expiry_is_rejected(app, client, expires_in):
+    response = client.post(
+        "/links", json={"url": "https://example.com", "expires_in": expires_in}
+    )
+
+    assert response.status_code == 400
+    assert "expires_in" in response.get_json()["error"]
+    assert count_links(app) == 0

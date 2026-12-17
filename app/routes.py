@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from flask import Blueprint, redirect, request
 
 from app import cache, db, links
@@ -26,9 +28,21 @@ def create_link():
     if not links.is_valid_url(url):
         return {"error": "Send JSON with a 'url' that starts with http:// or https://"}, 400
 
-    code = links.create_link(url)
+    expires_at = None
+    expires_in = data.get("expires_in")  # Optional. None means "never".
+    if expires_in is not None:
+        if not links.is_valid_expires_in(expires_in):
+            return {"error": "'expires_in' must be whole seconds, up to 10 years"}, 400
+        expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
 
-    body = {"code": code, "url": url, "short_url": f"{request.host_url}{code}"}
+    code = links.create_link(url, expires_at)
+
+    body = {
+        "code": code,
+        "url": url,
+        "short_url": f"{request.host_url}{code}",
+        "expires_at": expires_at.isoformat() if expires_at else None,
+    }
     return body, 201
 
 

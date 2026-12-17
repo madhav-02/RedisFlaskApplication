@@ -8,6 +8,7 @@ from app import cache, db
 from app.codes import generate_code
 
 MAX_ATTEMPTS = 5
+MAX_EXPIRES_IN = 10 * 365 * 24 * 60 * 60  # Seconds in 10 years.
 
 
 def is_valid_url(url):
@@ -24,7 +25,13 @@ def is_valid_url(url):
     return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
-def create_link(url):
+def is_valid_expires_in(seconds):
+    """Return True for a whole number of seconds, from 1 up to 10 years."""
+    # Python counts True as the number 1, so compare the exact type.
+    return type(seconds) is int and 1 <= seconds <= MAX_EXPIRES_IN
+
+
+def create_link(url, expires_at=None):
     """Save the URL under a new random code, and return the code.
 
     If the code is already taken, try again with another one.
@@ -32,7 +39,7 @@ def create_link(url):
     for _ in range(MAX_ATTEMPTS):
         code = generate_code()
         try:
-            db.save_link(code, url)
+            db.save_link(code, url, expires_at)
             return code
         except UniqueViolation:
             continue
