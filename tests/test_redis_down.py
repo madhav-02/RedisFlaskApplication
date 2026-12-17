@@ -1,0 +1,21 @@
+"""What still works when Redis is down."""
+
+import pytest
+
+from app import cache, create_app, links
+
+
+@pytest.fixture
+def broken_app(app):
+    """An app that can reach Postgres but not Redis."""
+    # Nothing listens on port 1, so this acts like Redis being down.
+    broken_app = create_app({"TESTING": True, "REDIS_URL": "redis://localhost:1/0"})
+    yield broken_app
+    broken_app.extensions["db_pool"].close()
+
+
+def test_links_are_still_found_in_postgres(broken_app):
+    with broken_app.app_context():
+        code = links.create_link("https://example.com")
+
+        assert links.find_url(code) == ("https://example.com", False)

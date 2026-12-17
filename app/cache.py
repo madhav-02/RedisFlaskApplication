@@ -55,12 +55,22 @@ def save_url(code, url, expires_at=None):
     # Use milliseconds, so the copy never outlives the link by part of a second.
     milliseconds = int(seconds * 1000)
     if milliseconds > 0:
-        get_redis().set(link_key(code), url, px=milliseconds)
+        try:
+            get_redis().set(link_key(code), url, px=milliseconds)
+        except redis.RedisError as error:
+            current_app.logger.warning("Could not save to the cache: %s", error)
 
 
 def find_url(code):
-    """Return the remembered URL, or None if it is not in the cache."""
-    return get_redis().get(link_key(code))
+    """Return the remembered URL, or None if it is not in the cache.
+
+    If Redis is down, this also returns None, so the caller asks Postgres.
+    """
+    try:
+        return get_redis().get(link_key(code))
+    except redis.RedisError as error:
+        current_app.logger.warning("Could not read from the cache: %s", error)
+        return None
 
 
 def forget_link(code):
