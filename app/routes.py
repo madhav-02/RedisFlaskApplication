@@ -1,7 +1,6 @@
 from flask import Blueprint, request
 
-from app import cache, db
-from app.codes import generate_code
+from app import cache, db, links
 
 bp = Blueprint("api", __name__)
 
@@ -23,8 +22,7 @@ def health():
 @bp.post("/links")
 def create_link():
     url = request.get_json()["url"]
-    code = generate_code()
-    db.save_link(code, url)
+    code = links.create_link(url)
 
     body = {"code": code, "url": url, "short_url": f"{request.host_url}{code}"}
     return body, 201

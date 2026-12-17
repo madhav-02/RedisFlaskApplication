@@ -1,6 +1,7 @@
 import psycopg
 import pytest
 
+from app import links
 from app.db import get_connection, save_link
 
 
@@ -37,3 +38,26 @@ def test_sql_inside_a_url_is_saved_as_plain_text():
     save_link("abc", url)
 
     assert all_links() == [("abc", url)]
+
+
+def test_create_link_tries_again_when_the_code_is_taken(monkeypatch):
+    save_link("taken", "https://first.com")
+    # Replace the random generator with one that returns these codes in order.
+    codes = iter(["taken", "taken", "free"])
+    monkeypatch.setattr(links, "generate_code", lambda: next(codes))
+
+    assert links.create_link("https://second.com") == "free"
+    assert sorted(all_links()) == [
+        ("free", "https://second.com"),
+        ("taken", "https://first.com"),
+    ]
+
+
+def test_create_link_gives_up_if_every_code_is_taken(monkeypatch):
+    save_link("taken", "https://first.com")
+    monkeypatch.setattr(links, "generate_code", lambda: "taken")
+
+    with pytest.raises(RuntimeError):
+        links.create_link("https://second.com")
+
+    assert all_links() == [("taken", "https://first.com")]
