@@ -1,5 +1,7 @@
 import pytest
 
+from app import db
+
 
 def test_short_link_redirects_to_the_url(client):
     url = "https://example.com/page?a=1&b=2#top"
@@ -38,3 +40,24 @@ def test_unknown_code_is_not_cached(client, redis_client):
     client.get("/nope123")
 
     assert redis_client.keys() == []
+
+
+def test_second_visit_does_not_ask_postgres(client, monkeypatch):
+    url = "https://example.com"
+    code = client.post("/links", json={"url": url}).get_json()["code"]
+
+    # Count the Postgres lookups, while still doing them for real.
+    lookups = []
+    real_find_url = db.find_url
+
+    def counting_find_url(code):
+        lookups.append(code)
+        return real_find_url(code)
+
+    monkeypatch.setattr(db, "find_url", counting_find_url)
+
+    first = client.get(f"/{code}")
+    second = client.get(f"/{code}")
+
+    assert first.headers["Location"] == second.headers["Location"] == url
+    assert lookups == [code]

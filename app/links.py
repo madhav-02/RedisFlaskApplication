@@ -43,8 +43,13 @@ def create_link(url):
 def find_url(code):
     """Return the URL for this code, or None if there is no such link.
 
-    A URL found in Postgres is also saved to the cache, for later visits.
+    Look in the cache first. If it is not there, ask Postgres and save the
+    answer to the cache, for later visits.
     """
+    url = cache.find_url(code)
+    if url is not None:
+        return url
+
     url = db.find_url(code)
     if url is not None:
         cache.save_url(code, url)
