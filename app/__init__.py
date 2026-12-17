@@ -3,6 +3,7 @@ import os
 from flask import Flask
 
 from app import cache, db
+from app.commands import flush_clicks
 from app.routes import bp
 
 
@@ -23,4 +24,5 @@ def create_app(config=None):
     cache.init_app(app)
     db.init_app(app)
     app.register_blueprint(bp)
+    app.cli.add_command(flush_clicks)
     return app

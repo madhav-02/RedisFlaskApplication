@@ -72,3 +72,15 @@ def test_flush_keeps_clicks_if_postgres_fails(app, redis_client):
             links.flush_clicks()
 
     assert redis_client.get("clicks:abc") == "5"
+
+
+def test_flush_clicks_command(app, client):
+    code = create(client)
+    client.get(f"/{code}")
+
+    result = app.test_cli_runner().invoke(args=["flush-clicks"])
+
+    assert result.exit_code == 0
+    assert result.output == "Moved 1 clicks to Postgres.\n"
+    with app.app_context():
+        assert db.find_details(code)["clicks"] == 1
