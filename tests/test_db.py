@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import psycopg
 import pytest
 
@@ -62,3 +64,15 @@ def test_startup_fails_if_postgres_is_unreachable():
                 "DATABASE_STARTUP_TIMEOUT": 0.5,
             }
         )
+
+
+def test_servers_can_start_at_the_same_moment(app):
+    with app.app_context():
+        with get_connection() as conn:
+            conn.execute("DROP TABLE links")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        apps = list(pool.map(lambda _: create_app(), range(8)))
+
+    for new_app in apps:
+        new_app.extensions["db_pool"].close()

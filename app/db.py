@@ -38,6 +38,10 @@ def create_tables(app):
 
     timeout = app.config["DATABASE_STARTUP_TIMEOUT"]
     with app.extensions["db_pool"].connection(timeout=timeout) as conn:
+        # Servers that start together would all try to create the table, and all
+        # but one would crash. This lock makes them take turns. It is released
+        # when the block ends. The number only has to be the same everywhere.
+        conn.execute("SELECT pg_advisory_xact_lock(1)")
         conn.execute(schema)
 
 
