@@ -84,3 +84,9 @@ def test_cached_link_stops_working_when_it_expires(client):
     assert client.get(f"/{code}").headers["X-Cache"] == "HIT"
     time.sleep(1.1)
     assert client.get(f"/{code}").status_code == 404
+
+
+def test_impossible_codes_are_not_looked_up(client, monkeypatch):
+    monkeypatch.setattr(db, "find_link", lambda code: pytest.fail("looked up"))
+
+    assert client.get("/wordpress").status_code == 404

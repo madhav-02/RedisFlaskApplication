@@ -5,6 +5,7 @@ import redis
 from flask import Blueprint, current_app, redirect, request
 
 from app import cache, db, links
+from app.codes import is_possible_code
 
 bp = Blueprint("api", __name__)
 
@@ -80,8 +81,7 @@ def create_link():
 
 @bp.delete("/links/<code>")
 def delete_link(code):
-    # Codes only have letters and digits, so anything else can't be a link.
-    deleted = code.isalnum() and links.delete_link(code)
+    deleted = is_possible_code(code) and links.delete_link(code)
     if not deleted:
         return {"error": "Link not found"}, 404
 
@@ -90,7 +90,7 @@ def delete_link(code):
 
 @bp.get("/links/<code>/stats")
 def link_stats(code):
-    link = db.find_details(code) if code.isalnum() else None
+    link = db.find_details(code) if is_possible_code(code) else None
     if link is None:
         return {"error": "Link not found"}, 404
 
@@ -113,8 +113,9 @@ def leaderboard():
 
 @bp.get("/<code>")
 def follow_link(code):
-    # Codes only have letters and digits, so anything else can't be a link.
-    url, from_cache = links.find_url(code) if code.isalnum() else (None, False)
+    url, from_cache = None, False
+    if is_possible_code(code):
+        url, from_cache = links.find_url(code)
     if url is None:
         return {"error": "Link not found"}, 404
 
