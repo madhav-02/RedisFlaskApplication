@@ -106,16 +106,19 @@ def find_details(code):
 
 
 def add_clicks(clicks):
-    """Add {code: clicks} to the saved totals. Links that are gone are ignored.
+    """Add {code: clicks} to the saved totals, and return the new {code: total}.
 
+    Links that are gone are ignored.
     unnest turns the two lists into rows, so one statement updates every link.
     """
     with get_connection() as conn:
-        conn.execute(
+        rows = conn.execute(
             """
             UPDATE links SET clicks = links.clicks + new.clicks
             FROM unnest(%s::text[], %s::bigint[]) AS new (code, clicks)
             WHERE links.code = new.code
+            RETURNING links.code, links.clicks
             """,
             (list(clicks.keys()), list(clicks.values())),
-        )
+        ).fetchall()
+    return dict(rows)

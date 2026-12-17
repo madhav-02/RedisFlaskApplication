@@ -24,6 +24,15 @@ if redis.call('EXISTS', KEYS[1]) == 0 then
     redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
 end
 """
+# GT only raises a score. It may already include clicks newer than the total.
+RAISE_SCORES_SCRIPT = """
+for i = 1, #ARGV, 2 do
+    local code, total = ARGV[i], ARGV[i + 1]
+    if redis.call('EXISTS', KEYS[(i + 1) / 2 + 1]) == 0 then
+        redis.call('ZADD', KEYS[1], 'GT', total, code)
+    end
+end
+"""
 COUNT_CLICK_SCRIPT = """
 if redis.call('EXISTS', KEYS[1]) == 0 then
     redis.call('INCR', KEYS[2])
@@ -239,3 +248,17 @@ def top_links(count):
     with use_redis() as client:
         top = client.zrange(LEADERBOARD_KEY, 0, count - 1, desc=True, withscores=True)
     return [(code, int(score)) for code, score in top]
+
+
+def raise_scores(totals):
+    """Raise leaderboard scores to the real totals, given as {code: total}.
+
+    This repairs scores that are too low because Redis lost some data.
+    """
+    keys = [LEADERBOARD_KEY]
+    args = []
+    for code, total in totals.items():
+        keys.append(deleted_key(code))
+        args += [code, total]
+    with use_redis() as client:
+        client.register_script(RAISE_SCORES_SCRIPT)(keys=keys, args=args)

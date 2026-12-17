@@ -107,9 +107,10 @@ def flush_clicks():
     for codes in batched(cache.codes_with_clicks(), FLUSH_BATCH_SIZE):
         clicks = cache.take_clicks(codes)
         try:
-            db.add_clicks(clicks)
+            totals = db.add_clicks(clicks)
         except Exception:
             cache.put_back_clicks(clicks)
             raise
+        cache.raise_scores(totals)
         total += sum(clicks.values())
     return total

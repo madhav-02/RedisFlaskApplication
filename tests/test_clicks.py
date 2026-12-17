@@ -57,7 +57,7 @@ def test_flush_moves_clicks_to_postgres(app, redis_client):
 
         assert db.find_details("abc")["clicks"] == 6
         assert db.find_details("xyz")["clicks"] == 2
-    assert redis_client.keys() == []
+    assert redis_client.keys("clicks:*") == []
 
 
 def test_flush_with_nothing_to_move(app):
@@ -97,7 +97,7 @@ def small_batches(monkeypatch):
 
     def recording_add_clicks(clicks):
         batches.append(clicks)
-        real_add_clicks(clicks)
+        return real_add_clicks(clicks)
 
     monkeypatch.setattr(db, "add_clicks", recording_add_clicks)
     return batches
@@ -131,7 +131,7 @@ def test_failed_batch_goes_back_and_saved_batches_stay(
         def fail_on_second_batch(clicks):
             if small_batches:
                 raise psycopg.OperationalError("Postgres went away")
-            save_batch(clicks)
+            return save_batch(clicks)
 
         monkeypatch.setattr(db, "add_clicks", fail_on_second_batch)
         with pytest.raises(psycopg.OperationalError):
@@ -151,7 +151,8 @@ def test_flush_ignores_clicks_of_deleted_links(app, redis_client):
         links.flush_clicks()
 
         assert db.find_details("abc")["clicks"] == 1
-    assert redis_client.keys() == []
+    assert redis_client.keys() == ["leaderboard"]
+    assert redis_client.zrange("leaderboard", 0, -1) == ["abc"]
 
 
 def test_no_clicks_are_lost_while_flushing(app, redis_client):
