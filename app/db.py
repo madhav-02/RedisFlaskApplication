@@ -20,7 +20,11 @@ def init_app(app):
     )
     atexit.register(pool.close)
     app.extensions["db_pool"] = pool
-    create_tables(app)
+    try:
+        create_tables(app)
+    except Exception:
+        pool.close()  # Otherwise it keeps trying to connect in the background.
+        raise
 
 
 def create_tables(app):
