@@ -1,3 +1,6 @@
+import os
+
+import psycopg
 import pytest
 
 from app import create_app
@@ -6,10 +9,31 @@ from app.cache import get_redis
 # Redis has 16 numbered databases. The real app uses 0, so tests use 15.
 TEST_REDIS_URL = "redis://localhost:6379/15"
 
+# Postgres databases have names. The real app uses "shortener".
+POSTGRES_SERVER = "postgresql://shortener:shortener@localhost:5432"
+TEST_DATABASE_URL = f"{POSTGRES_SERVER}/shortener_test"
+
+# create_app() reads these, so every app made in a test uses the test databases.
+os.environ["REDIS_URL"] = TEST_REDIS_URL
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database():
+    """Create a new, empty test database once, before the first test runs."""
+    # We can't drop the database we are connected to, so connect to "postgres",
+    # which every Postgres server has. CREATE DATABASE can't run inside a
+    # transaction, so autocommit is needed.
+    with psycopg.connect(
+        f"{POSTGRES_SERVER}/postgres", autocommit=True, connect_timeout=2
+    ) as conn:
+        conn.execute("DROP DATABASE IF EXISTS shortener_test WITH (FORCE)")
+        conn.execute("CREATE DATABASE shortener_test")
+
 
 @pytest.fixture
 def app():
-    return create_app({"TESTING": True, "REDIS_URL": TEST_REDIS_URL})
+    return create_app({"TESTING": True})
 
 
 @pytest.fixture

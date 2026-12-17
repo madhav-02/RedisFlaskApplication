@@ -5,6 +5,21 @@ from app import create_app
 from app.db import get_connection
 
 
+def test_tests_use_their_own_database(app):
+    with app.app_context():
+        with get_connection() as conn:
+            row = conn.execute("SELECT current_database()").fetchone()
+
+    assert row == ("shortener_test",)
+
+
+def test_apps_created_without_config_use_the_test_databases():
+    app = create_app()
+
+    assert app.config["DATABASE_URL"].endswith("/shortener_test")
+    assert app.config["REDIS_URL"].endswith("/15")
+
+
 def test_can_run_a_query(app):
     with app.app_context():
         with get_connection() as conn:
