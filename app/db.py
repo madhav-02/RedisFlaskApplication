@@ -59,3 +59,10 @@ def save_link(code, url):
     """Save a new link. Raises UniqueViolation if the code is already taken."""
     with get_connection() as conn:
         conn.execute("INSERT INTO links (code, url) VALUES (%s, %s)", (code, url))
+
+
+def find_url(code):
+    """Return the URL saved under this code, or None if there is no such link."""
+    with get_connection() as conn:
+        row = conn.execute("SELECT url FROM links WHERE code = %s", (code,)).fetchone()
+    return row[0] if row else None
