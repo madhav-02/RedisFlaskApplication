@@ -3,7 +3,7 @@ import os
 from flask import Flask
 
 from app import cache, db
-from app.commands import delete_expired, flush_clicks
+from app.commands import delete_expired, flush_clicks, worker
 from app.routes import bp
 
 
@@ -31,4 +31,5 @@ def create_app(config=None):
     app.register_blueprint(bp)
     app.cli.add_command(flush_clicks)
     app.cli.add_command(delete_expired)
+    app.cli.add_command(worker)
     return app

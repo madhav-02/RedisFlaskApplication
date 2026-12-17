@@ -14,4 +14,4 @@ RUN useradd worker
 USER worker
 
 ENV PATH="/code/.venv/bin:$PATH"
-CMD ["flask", "--app", "app", "flush-clicks", "--every", "60"]
+CMD ["flask", "--app", "app", "worker"]

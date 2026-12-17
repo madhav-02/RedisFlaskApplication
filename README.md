@@ -16,8 +16,9 @@ uv run flask --app app run --debug --port 5001
 
 The `links` table is created automatically when the server starts.
 
-Docker also runs a `worker`, which moves click counts from Redis to Postgres every
-minute. It uses a copy of the code, so rebuild it after changing the app:
+Docker also runs a `worker`. Every minute it moves click counts from Redis to
+Postgres, and deletes links that expired more than 30 days ago. It uses a copy of
+the code, so rebuild it after changing the app:
 
 ```bash
 docker compose up -d --build
@@ -62,8 +63,7 @@ uv run flask --app app flush-clicks
 
 This also updates the leaderboard and trims it to the top 1,000 links.
 
-Delete links that expired more than 30 days ago. Until then you can still see their
-stats:
+Delete long-expired links now. Until a link is deleted, you can still see its stats:
 
 ```bash
 uv run flask --app app delete-expired

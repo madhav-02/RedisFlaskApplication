@@ -31,7 +31,7 @@ services:
       timeout: 2s
       retries: 15
 
-  # Moves click counts from Redis to Postgres every minute.
+  # Every minute: moves click counts to Postgres and deletes long-expired links.
   worker:
     build: .
     environment:
