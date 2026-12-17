@@ -53,3 +53,9 @@ def is_healthy():
         return True
     except psycopg.Error:
         return False
+
+
+def save_link(code, url):
+    """Save a new link. Raises UniqueViolation if the code is already taken."""
+    with get_connection() as conn:
+        conn.execute("INSERT INTO links (code, url) VALUES (%s, %s)", (code, url))

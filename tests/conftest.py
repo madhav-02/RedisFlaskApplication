@@ -5,6 +5,7 @@ import pytest
 
 from app import create_app
 from app.cache import get_redis
+from app.db import get_connection
 
 # Redis has 16 numbered databases. The real app uses 0, so tests use 15.
 TEST_REDIS_URL = "redis://localhost:6379/15"
@@ -33,7 +34,12 @@ def test_database():
 
 @pytest.fixture
 def app():
-    return create_app({"TESTING": True})
+    """A new app, with no links left over from earlier tests."""
+    app = create_app({"TESTING": True})
+    with app.app_context():
+        with get_connection() as conn:
+            conn.execute("TRUNCATE links")  # Delete every row.
+    return app
 
 
 @pytest.fixture
