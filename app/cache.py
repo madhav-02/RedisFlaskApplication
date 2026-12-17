@@ -166,17 +166,18 @@ def deleted_key(code):
     return f"deleted:{code}"
 
 
-def forget_link(code):
-    """Remove everything about this code, and mark it as deleted for a minute.
+def forget_links(codes):
+    """Remove everything about these codes, and mark them as deleted for a minute.
 
     The pipeline sends all commands in one trip and runs them together.
 
     This always tries Redis, because skipping it would leave an old copy behind.
     """
     with use_redis(always_try=True) as client, client.pipeline() as pipe:
-        pipe.set(deleted_key(code), 1, ex=DELETED_TTL)
-        pipe.delete(link_key(code), clicks_key(code))
-        pipe.zrem(LEADERBOARD_KEY, code)
+        for code in codes:
+            pipe.set(deleted_key(code), 1, ex=DELETED_TTL)
+            pipe.delete(link_key(code), clicks_key(code))
+            pipe.zrem(LEADERBOARD_KEY, code)
         pipe.execute()
 
 

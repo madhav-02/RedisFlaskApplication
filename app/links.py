@@ -13,6 +13,8 @@ MAX_ATTEMPTS = 5
 MAX_URL_LENGTH = 2048  # Characters. Every cached URL uses Redis memory.
 MAX_EXPIRES_IN = 10 * 365 * 24 * 60 * 60  # Seconds in 10 years.
 FLUSH_BATCH_SIZE = 500  # Links to move to Postgres at a time.
+KEEP_EXPIRED_DAYS = 30  # Expired links don't work, but their stats stay this long.
+DELETE_BATCH_SIZE = 500  # Expired links to delete at a time.
 
 lookups = SharedCalls()
 
@@ -93,7 +95,7 @@ def delete_link(code):
     deleted = db.delete_link(code)
     # Clear the cache even if Postgres had no such link, in case an earlier
     # delete stopped halfway and left a copy behind.
-    cache.forget_link(code)
+    cache.forget_links([code])
     return deleted
 
 
@@ -114,4 +116,18 @@ def flush_clicks():
         cache.raise_scores(totals)
         total += sum(clicks.values())
     cache.trim_leaderboard()
+    return total
+
+
+def delete_expired():
+    """Delete links that expired over 30 days ago. Return how many.
+
+    Redis goes first here. These links stopped working long ago, so no visit can
+    bring them back. If Postgres then fails, the next run finds them again.
+    """
+    total = 0
+    while codes := db.find_long_expired(KEEP_EXPIRED_DAYS, DELETE_BATCH_SIZE):
+        cache.forget_links(codes)
+        db.delete_links(codes)
+        total += len(codes)
     return total

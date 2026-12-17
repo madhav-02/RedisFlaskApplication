@@ -6,3 +6,8 @@ CREATE TABLE IF NOT EXISTS links (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ                          -- Empty means it never expires
 );
+
+-- Lets Postgres find expired links without reading the whole table. Links that
+-- never expire are left out, which keeps the index small.
+CREATE INDEX IF NOT EXISTS links_expires_at ON links (expires_at)
+    WHERE expires_at IS NOT NULL;

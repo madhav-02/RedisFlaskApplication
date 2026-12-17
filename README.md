@@ -62,12 +62,19 @@ uv run flask --app app flush-clicks
 
 This also updates the leaderboard and trims it to the top 1,000 links.
 
+Delete links that expired more than 30 days ago. Until then you can still see their
+stats:
+
+```bash
+uv run flask --app app delete-expired
+```
+
 ## How Redis is used
 
 | Pattern | Keys | Commands | Code |
 |---|---|---|---|
 | Cache-aside with expiry | `link:<code>` | `GET`, `SET PX` | `find_url`, `save_url` |
-| Cache invalidation | `link:<code>` | `DEL` | `forget_link` |
+| Cache invalidation | `link:<code>` | `DEL` | `forget_links` |
 | Atomic counters | `clicks:<code>` | `INCR`, `GETDEL` | `count_click`, `take_clicks` |
 | Lua scripts | `deleted:<code>` | `EVALSHA` | `save_url`, `count_click` |
 | Sorted set | `leaderboard` | `ZINCRBY`, `ZRANGE` | `count_click`, `top_links` |

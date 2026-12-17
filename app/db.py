@@ -122,3 +122,24 @@ def add_clicks(clicks):
             (list(clicks.keys()), list(clicks.values())),
         ).fetchall()
     return dict(rows)
+
+
+def find_long_expired(days, limit):
+    """Return codes of links that expired more than this many days ago."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT code FROM links
+            WHERE expires_at < now() - make_interval(days => %s)
+            ORDER BY expires_at
+            LIMIT %s
+            """,
+            (days, limit),
+        ).fetchall()
+    return [code for (code,) in rows]
+
+
+def delete_links(codes):
+    """Delete several links at once."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM links WHERE code = ANY(%s)", (codes,))

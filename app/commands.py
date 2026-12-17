@@ -45,3 +45,11 @@ def flush_until_stopped(seconds, stop):
         except Exception as error:
             click.echo(f"Could not move clicks, will try again: {error}", err=True)
         stop.wait(seconds)  # Sleeps, but wakes up at once when asked to stop.
+
+
+@click.command("delete-expired")
+@with_appcontext
+def delete_expired():
+    """Delete links that expired over 30 days ago, with their stats."""
+    total = links.delete_expired()
+    click.echo(f"Deleted {total} expired links.")
