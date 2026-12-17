@@ -66,7 +66,8 @@ def link_stats(code):
     return {
         "code": code,
         "url": link["url"],
-        "clicks": cache.get_clicks(code),
+        # Older clicks are in Postgres, and new ones are still in Redis.
+        "clicks": link["clicks"] + cache.get_clicks(code),
         "created_at": link["created_at"].isoformat(),
         "expires_at": expires_at.isoformat() if expires_at else None,
     }
