@@ -16,6 +16,13 @@ uv run flask --app app run --debug --port 5001
 
 The `links` table is created automatically when the server starts.
 
+Docker also runs a `worker`, which moves click counts from Redis to Postgres every
+minute. It uses a copy of the code, so rebuild it after changing the app:
+
+```bash
+docker compose up -d --build
+```
+
 ## Settings
 
 Set these as environment variables. The defaults work with `docker compose`.
@@ -47,15 +54,13 @@ curl -X POST localhost:5001/links \
   -d '{"url": "https://example.com", "expires_in": 86400}'
 ```
 
-Move click counts from Redis to Postgres:
+Move click counts from Redis to Postgres now, without waiting for the worker:
 
 ```bash
 uv run flask --app app flush-clicks
 ```
 
 This also updates the leaderboard and trims it to the top 1,000 links.
-
-Nothing runs this automatically. On a real server, schedule it every few minutes.
 
 ## How Redis is used
 
@@ -89,7 +94,7 @@ All of this is in `app/cache.py`.
 uv run pytest
 ```
 
-Both containers must be running. Tests use their own databases (`shortener_test`
+Redis and Postgres must be running. Tests use their own databases (`shortener_test`
 in Postgres and number 15 in Redis), so they never touch your links.
 
 ## Not included

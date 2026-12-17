@@ -31,5 +31,20 @@ services:
       timeout: 2s
       retries: 15
 
+  # Moves click counts from Redis to Postgres every minute.
+  worker:
+    build: .
+    environment:
+      # Containers reach each other by service name, not by localhost.
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://shortener:shortener@postgres:5432/shortener
+      DATABASE_POOL_SIZE: 1
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   postgres_data:
