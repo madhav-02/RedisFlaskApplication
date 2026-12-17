@@ -40,7 +40,9 @@ def app():
         with get_connection() as conn:
             conn.execute("TRUNCATE links")  # Delete every row.
         get_redis().flushdb()  # Delete every key.
-    return app
+    yield app
+    # Postgres allows 100 connections, so give them back after each test.
+    app.extensions["db_pool"].close()
 
 
 @pytest.fixture
