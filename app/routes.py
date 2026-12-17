@@ -35,9 +35,11 @@ def create_link():
 @bp.get("/<code>")
 def follow_link(code):
     # Codes only have letters and digits, so anything else can't be a link.
-    url = links.find_url(code) if code.isalnum() else None
+    url, from_cache = links.find_url(code) if code.isalnum() else (None, False)
     if url is None:
         return {"error": "Link not found"}, 404
 
     # 302 means "for now", so browsers ask us again on every visit.
-    return redirect(url, code=302)
+    response = redirect(url, code=302)
+    response.headers["X-Cache"] = "HIT" if from_cache else "MISS"
+    return response

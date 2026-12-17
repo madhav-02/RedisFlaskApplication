@@ -41,16 +41,18 @@ def create_link(url):
 
 
 def find_url(code):
-    """Return the URL for this code, or None if there is no such link.
+    """Return the URL for this code, and whether it came from the cache.
+
+    The URL is None if there is no such link.
 
     Look in the cache first. If it is not there, ask Postgres and save the
     answer to the cache, for later visits.
     """
     url = cache.find_url(code)
     if url is not None:
-        return url
+        return url, True
 
     url = db.find_url(code)
     if url is not None:
         cache.save_url(code, url)
-    return url
+    return url, False

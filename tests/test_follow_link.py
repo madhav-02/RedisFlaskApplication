@@ -61,3 +61,13 @@ def test_second_visit_does_not_ask_postgres(client, monkeypatch):
 
     assert first.headers["Location"] == second.headers["Location"] == url
     assert lookups == [code]
+
+
+def test_x_cache_header_is_miss_then_hit(client):
+    body = client.post("/links", json={"url": "https://example.com"}).get_json()
+
+    first = client.get(f"/{body['code']}")
+    second = client.get(f"/{body['code']}")
+
+    assert first.headers["X-Cache"] == "MISS"
+    assert second.headers["X-Cache"] == "HIT"
