@@ -1,5 +1,7 @@
 """Everything that talks to Redis lives in this file."""
 
+from datetime import datetime, timezone
+
 import redis
 from flask import current_app
 
@@ -38,9 +40,21 @@ def link_key(code):
     return f"link:{code}"
 
 
-def save_url(code, url):
-    """Remember the URL for this code. Redis deletes it after LINK_TTL seconds."""
-    get_redis().set(link_key(code), url, ex=LINK_TTL)
+def save_url(code, url, expires_at=None):
+    """Remember the URL for this code.
+
+    Redis deletes it after LINK_TTL seconds, or when the link itself expires if
+    that is sooner.
+    """
+    seconds = LINK_TTL
+    if expires_at is not None:
+        seconds_left = (expires_at - datetime.now(timezone.utc)).total_seconds()
+        seconds = min(seconds, seconds_left)
+
+    # Use milliseconds, so the copy never outlives the link by part of a second.
+    milliseconds = int(seconds * 1000)
+    if milliseconds > 0:
+        get_redis().set(link_key(code), url, px=milliseconds)
 
 
 def find_url(code):

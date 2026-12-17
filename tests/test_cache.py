@@ -1,4 +1,5 @@
 import time
+from datetime import datetime, timedelta, timezone
 
 from app import cache
 
@@ -59,3 +60,16 @@ def test_redis_only_evicts_keys_that_have_an_expiry(redis_client):
 
     assert settings["maxmemory"] == str(100 * 1024 * 1024)
     assert settings["maxmemory-policy"] == "volatile-lru"
+
+
+def test_cache_uses_the_shorter_of_one_hour_and_the_link_expiry(app, redis_client):
+    now = datetime.now(timezone.utc)
+
+    with app.app_context():
+        cache.save_url("soon", "https://example.com", now + timedelta(minutes=1))
+        cache.save_url("later", "https://example.com", now + timedelta(days=1))
+        cache.save_url("past", "https://example.com", now - timedelta(seconds=1))
+
+    assert 50 <= redis_client.ttl("link:soon") <= 60
+    assert 3590 <= redis_client.ttl("link:later") <= 3600
+    assert not redis_client.exists("link:past")

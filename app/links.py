@@ -59,9 +59,12 @@ def find_url(code):
     if url is not None:
         return url, True
 
-    url = db.find_url(code)
-    if url is not None:
-        cache.save_url(code, url)
+    link = db.find_link(code)
+    if link is None:
+        return None, False
+
+    url, expires_at = link
+    cache.save_url(code, url, expires_at)
     return url, False
 
 

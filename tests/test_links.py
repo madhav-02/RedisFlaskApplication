@@ -4,7 +4,7 @@ import psycopg
 import pytest
 
 from app import links
-from app.db import find_url, get_connection, save_link
+from app.db import find_link, get_connection, save_link
 
 
 @pytest.fixture(autouse=True)
@@ -65,27 +65,28 @@ def test_create_link_gives_up_if_every_code_is_taken(monkeypatch):
     assert all_links() == [("taken", "https://first.com")]
 
 
-def test_find_url_returns_the_matching_url():
+def test_find_link_returns_the_matching_url():
     save_link("abc", "https://first.com")
     save_link("xyz", "https://second.com")
 
-    assert find_url("xyz") == "https://second.com"
+    assert find_link("xyz") == ("https://second.com", None)
 
 
-def test_find_url_returns_none_for_an_unknown_code():
-    assert find_url("nope") is None
+def test_find_link_returns_none_for_an_unknown_code():
+    assert find_link("nope") is None
 
 
 def test_codes_are_case_sensitive():
     save_link("abc", "https://example.com")
 
-    assert find_url("ABC") is None
+    assert find_link("ABC") is None
 
 
 def test_link_is_found_only_until_it_expires():
     now = datetime.now(timezone.utc)
     save_link("old", "https://example.com", now - timedelta(seconds=1))
-    save_link("new", "https://example.com", now + timedelta(minutes=1))
+    later = now + timedelta(minutes=1)
+    save_link("new", "https://example.com", later)
 
-    assert find_url("old") is None
-    assert find_url("new") == "https://example.com"
+    assert find_link("old") is None
+    assert find_link("new") == ("https://example.com", later)

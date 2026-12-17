@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from app import db
@@ -48,13 +50,13 @@ def test_second_visit_does_not_ask_postgres(client, monkeypatch):
 
     # Count the Postgres lookups, while still doing them for real.
     lookups = []
-    real_find_url = db.find_url
+    real_find_link = db.find_link
 
-    def counting_find_url(code):
+    def counting_find_link(code):
         lookups.append(code)
-        return real_find_url(code)
+        return real_find_link(code)
 
-    monkeypatch.setattr(db, "find_url", counting_find_url)
+    monkeypatch.setattr(db, "find_link", counting_find_link)
 
     first = client.get(f"/{code}")
     second = client.get(f"/{code}")
@@ -71,3 +73,14 @@ def test_x_cache_header_is_miss_then_hit(client):
 
     assert first.headers["X-Cache"] == "MISS"
     assert second.headers["X-Cache"] == "HIT"
+
+
+def test_cached_link_stops_working_when_it_expires(client):
+    code = client.post(
+        "/links", json={"url": "https://example.com", "expires_in": 1}
+    ).get_json()["code"]
+
+    assert client.get(f"/{code}").headers["X-Cache"] == "MISS"
+    assert client.get(f"/{code}").headers["X-Cache"] == "HIT"
+    time.sleep(1.1)
+    assert client.get(f"/{code}").status_code == 404
