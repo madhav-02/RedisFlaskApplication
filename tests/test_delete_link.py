@@ -37,3 +37,21 @@ def test_deleting_an_unknown_link_returns_404(client, code):
 
     assert response.status_code == 404
     assert response.get_json() == {"error": "Link not found"}
+
+
+def test_deleted_link_stops_working_even_if_it_was_cached(client):
+    code = create(client)
+    client.get(f"/{code}")  # This visit saves the link to the cache.
+
+    client.delete(f"/links/{code}")
+
+    assert client.get(f"/{code}").status_code == 404
+
+
+def test_delete_clears_a_copy_left_in_the_cache(client, redis_client):
+    # The link is gone from Postgres, but an old copy is still in Redis.
+    redis_client.set("link:old1234", "https://example.com")
+
+    client.delete("/links/old1234")
+
+    assert redis_client.get("link:old1234") is None

@@ -46,3 +46,8 @@ def save_url(code, url):
 def find_url(code):
     """Return the remembered URL, or None if it is not in the cache."""
     return get_redis().get(link_key(code))
+
+
+def forget_url(code):
+    """Remove this code from the cache. Does nothing if it is not there."""
+    get_redis().delete(link_key(code))

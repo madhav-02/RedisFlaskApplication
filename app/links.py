@@ -56,3 +56,16 @@ def find_url(code):
     if url is not None:
         cache.save_url(code, url)
     return url, False
+
+
+def delete_link(code):
+    """Delete a link everywhere. Return True if it existed in Postgres.
+
+    Postgres goes first. If the cache were cleared first, a visit in between
+    could find the link in Postgres and put it straight back in the cache.
+    """
+    deleted = db.delete_link(code)
+    # Clear the cache even if Postgres had no such link, in case an earlier
+    # delete stopped halfway and left a copy behind.
+    cache.forget_url(code)
+    return deleted
