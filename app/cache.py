@@ -1,0 +1,31 @@
+"""Everything that talks to Redis lives in this file."""
+
+import redis
+from flask import current_app
+
+
+def init_app(app):
+    """Create one Redis client and share it across the whole app.
+
+    This does not connect yet. The client connects when the first command runs,
+    and keeps a pool of open connections that later requests reuse.
+    """
+    app.extensions["redis"] = redis.Redis.from_url(
+        app.config["REDIS_URL"],
+        decode_responses=True,  # Return str instead of bytes.
+        socket_connect_timeout=1,  # Give up quickly if Redis is unreachable.
+        socket_timeout=1,
+    )
+
+
+def get_redis():
+    """Return the current app's Redis client."""
+    return current_app.extensions["redis"]
+
+
+def is_healthy():
+    """Return True if Redis answers a PING."""
+    try:
+        return get_redis().ping()
+    except redis.RedisError:
+        return False
