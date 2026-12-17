@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import redis
 from flask import current_app
 
+LEADERBOARD_KEY = "leaderboard"
 LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
 
 
@@ -64,7 +65,10 @@ def find_url(code):
 
 def forget_link(code):
     """Remove everything about this code. Does nothing if it is not there."""
-    get_redis().delete(link_key(code), clicks_key(code))
+    with get_redis().pipeline() as pipe:
+        pipe.delete(link_key(code), clicks_key(code))
+        pipe.zrem(LEADERBOARD_KEY, code)
+        pipe.execute()
 
 
 def clicks_key(code):
@@ -73,12 +77,18 @@ def clicks_key(code):
 
 
 def count_click(code):
-    """Add 1 to the link's click count.
+    """Add 1 to the link's click count and to its leaderboard score.
 
     INCR reads, adds and saves in one step, so visits at the same moment are
-    all counted. A missing counter starts at 0.
+    all counted. A missing counter starts at 0. ZINCRBY does the same for a
+    score in a sorted set, which Redis keeps in order from lowest to highest.
+
+    The pipeline sends both commands in one trip and runs them together.
     """
-    get_redis().incr(clicks_key(code))
+    with get_redis().pipeline() as pipe:
+        pipe.incr(clicks_key(code))
+        pipe.zincrby(LEADERBOARD_KEY, 1, code)
+        pipe.execute()
 
 
 def get_clicks(code):
