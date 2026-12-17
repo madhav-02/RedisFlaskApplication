@@ -8,10 +8,7 @@ from psycopg_pool import ConnectionPool
 
 
 def init_app(app):
-    """Create one pool of Postgres connections and share it across the app.
-
-    Like the Redis client, this does not connect until a connection is needed.
-    """
+    """Create one pool of Postgres connections, then make sure our table exists."""
     pool = ConnectionPool(
         app.config["DATABASE_URL"],
         min_size=0,  # Open connections only when they are needed.
@@ -22,6 +19,21 @@ def init_app(app):
     )
     atexit.register(pool.close)
     app.extensions["db_pool"] = pool
+    create_tables(app)
+
+
+def create_tables(app):
+    """Run schema.sql, which creates the links table if it is missing.
+
+    If Postgres can't be reached in time, this raises an error and the server
+    does not start: without its table the app could not do anything useful.
+    """
+    with app.open_resource("schema.sql") as file:
+        schema = file.read()
+
+    timeout = app.config["DATABASE_STARTUP_TIMEOUT"]
+    with app.extensions["db_pool"].connection(timeout=timeout) as conn:
+        conn.execute(schema)
 
 
 def get_connection():

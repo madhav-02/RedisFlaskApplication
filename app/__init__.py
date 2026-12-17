@@ -16,6 +16,8 @@ def create_app(config=None):
     app.config["DATABASE_URL"] = os.environ.get(
         "DATABASE_URL", "postgresql://shortener:shortener@localhost:5432/shortener"
     )
+    # Seconds to wait for Postgres at startup, in case it is still starting too.
+    app.config["DATABASE_STARTUP_TIMEOUT"] = 10
     app.config.update(config or {})
 
     cache.init_app(app)

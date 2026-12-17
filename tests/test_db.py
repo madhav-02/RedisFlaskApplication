@@ -28,13 +28,37 @@ def test_can_run_a_query(app):
     assert row == (2,)
 
 
-def test_unreachable_postgres_raises_an_error():
-    # Nothing listens on port 1, so this acts like Postgres being down.
-    app = create_app(
-        {"TESTING": True, "DATABASE_URL": "postgresql://x:x@localhost:1/x"}
-    )
-
+def test_startup_creates_a_missing_table(app):
     with app.app_context():
-        with pytest.raises(psycopg.OperationalError):
-            with get_connection():
-                pass
+        with get_connection() as conn:
+            conn.execute("DROP TABLE links")
+
+        create_app()
+
+        with get_connection() as conn:
+            assert conn.execute("SELECT count(*) FROM links").fetchone() == (0,)
+
+
+def test_restart_keeps_existing_links(app):
+    with app.app_context():
+        with get_connection() as conn:
+            conn.execute("INSERT INTO links (code, url) VALUES ('abc', 'https://a.com')")
+
+        create_app()
+
+        with get_connection() as conn:
+            # DELETE ... RETURNING reads the rows and cleans up in one go.
+            rows = conn.execute("DELETE FROM links RETURNING code").fetchall()
+
+    assert rows == [("abc",)]
+
+
+def test_startup_fails_if_postgres_is_unreachable():
+    # Nothing listens on port 1, so this acts like Postgres being down.
+    with pytest.raises(psycopg.OperationalError):
+        create_app(
+            {
+                "DATABASE_URL": "postgresql://x:x@localhost:1/x",
+                "DATABASE_STARTUP_TIMEOUT": 0.5,
+            }
+        )
