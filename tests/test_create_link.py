@@ -115,3 +115,27 @@ def test_bad_expiry_is_rejected(app, client, expires_in):
     assert response.status_code == 400
     assert "expires_in" in response.get_json()["error"]
     assert count_links(app) == 0
+
+
+def test_longest_allowed_url_is_accepted(client):
+    url = "https://example.com/".ljust(2048, "a")
+
+    assert client.post("/links", json={"url": url}).status_code == 201
+
+
+def test_too_long_url_is_rejected(app, client):
+    url = "https://example.com/".ljust(2049, "a")
+
+    response = client.post("/links", json={"url": url})
+
+    assert response.status_code == 400
+    assert "2048" in response.get_json()["error"]
+    assert count_links(app) == 0
+
+
+def test_huge_request_is_rejected(app, client):
+    response = client.post("/links", json={"url": "https://a.com/" + "a" * 1_000_000})
+
+    assert response.status_code == 413
+    assert "error" in response.get_json()
+    assert count_links(app) == 0

@@ -14,6 +14,11 @@ def redis_is_down(error):
     return {"error": "Redis is unavailable, try again soon"}, 503
 
 
+@bp.errorhandler(413)
+def request_too_large(error):
+    return {"error": "Request is too large"}, 413
+
+
 @bp.get("/health")
 def health():
     redis_ok = cache.is_healthy()
@@ -34,6 +39,8 @@ def create_link():
     url = data.get("url") if isinstance(data, dict) else None
     if not links.is_valid_url(url):
         return {"error": "Send JSON with a 'url' that starts with http:// or https://"}, 400
+    if len(url) > links.MAX_URL_LENGTH:
+        return {"error": f"'url' can be at most {links.MAX_URL_LENGTH} characters"}, 400
 
     expires_at = None
     expires_in = data.get("expires_in")  # Optional. None means "never".

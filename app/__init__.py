@@ -19,6 +19,8 @@ def create_app(config=None):
     )
     # Seconds to wait for Postgres at startup, in case it is still starting too.
     app.config["DATABASE_STARTUP_TIMEOUT"] = 10
+    # Refuse larger requests with a 413, instead of reading them into memory.
+    app.config["MAX_CONTENT_LENGTH"] = 32 * 1024  # 32 KB
     app.config.update(config or {})
 
     cache.init_app(app)

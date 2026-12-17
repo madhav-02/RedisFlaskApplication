@@ -8,6 +8,7 @@ from app import cache, db
 from app.codes import generate_code
 
 MAX_ATTEMPTS = 5
+MAX_URL_LENGTH = 2048  # Characters. Every cached URL uses Redis memory.
 MAX_EXPIRES_IN = 10 * 365 * 24 * 60 * 60  # Seconds in 10 years.
 
 
