@@ -44,9 +44,10 @@ def create_link(url, expires_at=None):
         code = generate_code()
         try:
             db.save_link(code, url, expires_at)
-            return code
         except UniqueViolation:
             continue
+        cache.forget_missing(code)
+        return code
 
     raise RuntimeError(f"No free code found after {MAX_ATTEMPTS} attempts")
 
@@ -61,6 +62,8 @@ def find_url(code):
     Postgres lookup, so they don't overload it.
     """
     url = cache.find_url(code)
+    if url == cache.MISSING:
+        return None, True
     if url is not None:
         return url, True
 
@@ -68,9 +71,10 @@ def find_url(code):
 
 
 def find_in_postgres(code):
-    """Return the URL from Postgres, and save it to the cache for later visits."""
+    """Return the URL from Postgres, and save the answer for later visits."""
     link = db.find_link(code)
     if link is None:
+        cache.save_missing(code)
         return None
 
     url, expires_at = link

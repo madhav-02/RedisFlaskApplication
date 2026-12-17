@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from app import db
+from app import db, links
 
 
 def test_short_link_redirects_to_the_url(client):
@@ -38,10 +38,21 @@ def test_visiting_a_link_saves_it_to_the_cache(client, redis_client):
     assert redis_client.get(f"link:{code}") == url
 
 
-def test_unknown_code_is_not_cached(client, redis_client):
-    client.get("/nope123")
+def test_unknown_code_is_remembered_for_a_minute(client, redis_client, monkeypatch):
+    assert client.get("/nope123").status_code == 404
+    assert 50 <= redis_client.ttl("link:nope123") <= 60
 
-    assert redis_client.keys() == []
+    monkeypatch.setattr(db, "find_link", lambda code: pytest.fail("looked up"))
+    assert client.get("/nope123").status_code == 404
+
+
+def test_new_link_works_even_if_its_code_was_unknown_before(client, monkeypatch):
+    client.get("/new1234")
+    monkeypatch.setattr(links, "generate_code", lambda: "new1234")
+
+    client.post("/links", json={"url": "https://example.com"})
+
+    assert client.get("/new1234").status_code == 302
 
 
 def test_second_visit_does_not_ask_postgres(client, monkeypatch):

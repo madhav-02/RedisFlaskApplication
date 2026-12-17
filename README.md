@@ -69,6 +69,8 @@ All of this is in `app/cache.py`.
 
 - **Eviction:** Redis is limited to 100 MB with `volatile-lru`, so it removes old
   cached links but never click counts.
+- **Unknown codes:** Redis remembers for 1 minute that a code does not exist, as an
+  empty `link:<code>`, so repeated bad requests don't reach Postgres.
 - **Popular links:** when one leaves the cache, visits that arrive together share
   one Postgres lookup per server process (`app/shared_calls.py`).
 - **Redis is down:** links can still be created and opened, using Postgres. Clicks

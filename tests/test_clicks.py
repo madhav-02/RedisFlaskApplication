@@ -28,8 +28,10 @@ def test_click_counts_never_expire(client, redis_client):
 
 def test_unknown_codes_are_not_counted(client, redis_client):
     client.get("/nope123")
+    client.get("/nope123")
 
-    assert redis_client.keys() == []
+    assert redis_client.get("clicks:nope123") is None
+    assert redis_client.zcard("leaderboard") == 0
 
 
 def test_clicks_at_the_same_moment_are_all_counted(app, redis_client):

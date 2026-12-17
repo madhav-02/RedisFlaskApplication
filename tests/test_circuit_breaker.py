@@ -6,7 +6,7 @@ import time
 import pytest
 import redis
 
-from app import cache, create_app, links
+from app import cache, create_app, db
 
 
 @pytest.fixture
@@ -27,7 +27,8 @@ def seconds_to_visit(app, code):
 
 def test_only_the_first_visit_waits_for_a_hanging_redis(hanging_app):
     with hanging_app.app_context():
-        code = links.create_link("https://example.com")
+        code = "abc1234"
+        db.save_link(code, "https://example.com")
 
     assert seconds_to_visit(hanging_app, code) < 1.5  # One wait of 1 second, not 3.
     assert seconds_to_visit(hanging_app, code) < 0.3

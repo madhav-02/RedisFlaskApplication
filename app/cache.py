@@ -11,6 +11,8 @@ from app.circuit_breaker import CircuitBreaker
 LEADERBOARD_KEY = "leaderboard"
 LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
 DELETED_TTL = 60  # Seconds to remember that a link was deleted.
+MISSING_TTL = 60  # Seconds to remember that a code does not exist.
+MISSING = ""  # Saved in place of a URL for codes that do not exist.
 SKIP_SECONDS = 5  # Seconds to skip Redis after it fails.
 
 # A visit can overlap with a delete: it finds the link, the link is deleted, and
@@ -119,6 +121,7 @@ def save_url(code, url, expires_at=None):
 def find_url(code):
     """Return the remembered URL, or None if it is not in the cache.
 
+    Returns MISSING if we remember that there is no such link.
     If Redis is down, this also returns None, so the caller asks Postgres.
     """
     try:
@@ -127,6 +130,25 @@ def find_url(code):
     except redis.RedisError as error:
         log_failure("read from the cache", error)
         return None
+
+
+def save_missing(code):
+    """Remember for a short time that this code does not exist."""
+    try:
+        with use_redis() as client:
+            # nx: never replace a real URL that was saved in the meantime.
+            client.set(link_key(code), MISSING, ex=MISSING_TTL, nx=True)
+    except redis.RedisError as error:
+        log_failure("save to the cache", error)
+
+
+def forget_missing(code):
+    """Forget that this code did not exist, because now it does."""
+    try:
+        with use_redis() as client:
+            client.delete(link_key(code))
+    except redis.RedisError as error:
+        log_failure("clear the cache", error)
 
 
 def deleted_key(code):
