@@ -6,10 +6,13 @@ from psycopg.errors import UniqueViolation
 
 from app import cache, db
 from app.codes import generate_code
+from app.shared_calls import SharedCalls
 
 MAX_ATTEMPTS = 5
 MAX_URL_LENGTH = 2048  # Characters. Every cached URL uses Redis memory.
 MAX_EXPIRES_IN = 10 * 365 * 24 * 60 * 60  # Seconds in 10 years.
+
+lookups = SharedCalls()
 
 
 def is_valid_url(url):
@@ -53,20 +56,26 @@ def find_url(code):
 
     The URL is None if there is no such link.
 
-    Look in the cache first. If it is not there, ask Postgres and save the
-    answer to the cache, for later visits.
+    Look in the cache first, and ask Postgres only if it is not there. When a
+    popular link leaves the cache, many visits miss it at once. They share one
+    Postgres lookup, so they don't overload it.
     """
     url = cache.find_url(code)
     if url is not None:
         return url, True
 
+    return lookups.run(code, lambda: find_in_postgres(code)), False
+
+
+def find_in_postgres(code):
+    """Return the URL from Postgres, and save it to the cache for later visits."""
     link = db.find_link(code)
     if link is None:
-        return None, False
+        return None
 
     url, expires_at = link
     cache.save_url(code, url, expires_at)
-    return url, False
+    return url
 
 
 def delete_link(code):
