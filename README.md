@@ -16,6 +16,18 @@ uv run flask --app app run --debug --port 5001
 
 The `links` table is created automatically when the server starts.
 
+## Settings
+
+Set these as environment variables. The defaults work with `docker compose`.
+
+| Name | Default | What it is |
+|---|---|---|
+| `REDIS_URL` | `redis://localhost:6379/0` | Where Redis is |
+| `DATABASE_URL` | the `shortener` database on `localhost:5432` | Where Postgres is |
+| `DATABASE_POOL_SIZE` | `10` | Most Postgres connections per server process |
+
+Postgres allows 100 connections by default, so keep processes × pool size below that.
+
 ## Endpoints
 
 | Request | What it does |

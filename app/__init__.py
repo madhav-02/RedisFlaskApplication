@@ -17,6 +17,9 @@ def create_app(config=None):
     app.config["DATABASE_URL"] = os.environ.get(
         "DATABASE_URL", "postgresql://shortener:shortener@localhost:5432/shortener"
     )
+    # The most Postgres connections each server process may open. All processes
+    # together must stay below Postgres's own limit, which is 100 by default.
+    app.config["DATABASE_POOL_SIZE"] = int(os.environ.get("DATABASE_POOL_SIZE", 10))
     # Seconds to wait for Postgres at startup, in case it is still starting too.
     app.config["DATABASE_STARTUP_TIMEOUT"] = 10
     # Refuse larger requests with a 413, instead of reading them into memory.

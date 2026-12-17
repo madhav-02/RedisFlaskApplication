@@ -76,3 +76,16 @@ def test_servers_can_start_at_the_same_moment(app):
 
     for new_app in apps:
         new_app.extensions["db_pool"].close()
+
+
+def test_pool_size_is_ten_by_default(app):
+    assert app.extensions["db_pool"].max_size == 10
+
+
+def test_pool_size_can_be_changed(monkeypatch):
+    monkeypatch.setenv("DATABASE_POOL_SIZE", "3")
+
+    app = create_app()
+
+    assert app.extensions["db_pool"].max_size == 3
+    app.extensions["db_pool"].close()

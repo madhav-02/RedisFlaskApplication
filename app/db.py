@@ -13,7 +13,7 @@ def init_app(app):
     pool = ConnectionPool(
         app.config["DATABASE_URL"],
         min_size=0,  # Open connections only when they are needed.
-        max_size=5,
+        max_size=app.config["DATABASE_POOL_SIZE"],
         timeout=2,  # Seconds to wait for a connection before giving up.
         check=ConnectionPool.check_connection,  # Replace connections that died.
         open=True,
