@@ -79,3 +79,21 @@ def delete_link(code):
     # delete stopped halfway and left a copy behind.
     cache.forget_link(code)
     return deleted
+
+
+def flush_clicks():
+    """Move all click counts from Redis to Postgres. Return how many were moved.
+
+    If the program is killed between the two steps, one link's clicks are lost.
+    That is fine for statistics, but would not be for something like payments.
+    """
+    total = 0
+    for code in cache.codes_with_clicks():
+        clicks = cache.take_clicks(code)
+        try:
+            db.add_clicks(code, clicks)
+        except Exception:
+            cache.put_back_clicks(code, clicks)
+            raise
+        total += clicks
+    return total

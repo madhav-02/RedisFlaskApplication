@@ -95,3 +95,11 @@ def find_details(code):
     with get_connection() as conn:
         cursor = conn.cursor(row_factory=dict_row)
         return cursor.execute("SELECT * FROM links WHERE code = %s", (code,)).fetchone()
+
+
+def add_clicks(code, clicks):
+    """Add clicks to a link's saved total. Does nothing if the link is gone."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE links SET clicks = clicks + %s WHERE code = %s", (clicks, code)
+        )

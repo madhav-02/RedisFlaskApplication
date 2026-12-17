@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 
-from app import cache
+import psycopg
+import pytest
+
+from app import cache, db, links
 
 
 def create(client):
@@ -38,3 +41,34 @@ def test_clicks_at_the_same_moment_are_all_counted(app, redis_client):
         list(pool.map(click, range(500)))
 
     assert redis_client.get("clicks:abc") == "500"
+
+
+def test_flush_moves_clicks_to_postgres(app, redis_client):
+    with app.app_context():
+        db.save_link("abc", "https://example.com")
+        db.save_link("xyz", "https://example.com")
+        redis_client.mset({"clicks:abc": 5, "clicks:xyz": 2})
+
+        assert links.flush_clicks() == 7
+        redis_client.set("clicks:abc", 1)
+        assert links.flush_clicks() == 1  # Adds to the 5 saved before.
+
+        assert db.find_details("abc")["clicks"] == 6
+        assert db.find_details("xyz")["clicks"] == 2
+    assert redis_client.keys() == []
+
+
+def test_flush_with_nothing_to_move(app):
+    with app.app_context():
+        assert links.flush_clicks() == 0
+
+
+def test_flush_keeps_clicks_if_postgres_fails(app, redis_client):
+    redis_client.set("clicks:abc", 5)
+    app.extensions["db_pool"].close()
+
+    with app.app_context():
+        with pytest.raises(psycopg.OperationalError):
+            links.flush_clicks()
+
+    assert redis_client.get("clicks:abc") == "5"

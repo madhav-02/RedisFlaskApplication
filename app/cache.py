@@ -84,3 +84,23 @@ def count_click(code):
 def get_clicks(code):
     """Return the number of clicks counted in Redis for this link."""
     return int(get_redis().get(clicks_key(code)) or 0)
+
+
+def codes_with_clicks():
+    """Go through the code of every link that has clicks in Redis.
+
+    SCAN reads the keys in small batches. KEYS would read them all at once and
+    make every other request wait.
+    """
+    for key in get_redis().scan_iter(match=clicks_key("*")):
+        yield key.removeprefix(clicks_key(""))
+
+
+def take_clicks(code):
+    """Return the link's click count and remove it from Redis, in one step."""
+    return int(get_redis().getdel(clicks_key(code)) or 0)
+
+
+def put_back_clicks(code, clicks):
+    """Return clicks to Redis, adding to any that arrived in the meantime."""
+    get_redis().incrby(clicks_key(code), clicks)
