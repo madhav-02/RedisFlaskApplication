@@ -1,13 +1,17 @@
 """Everything that talks to Redis lives in this file."""
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import redis
 from flask import current_app
 
+from app.circuit_breaker import CircuitBreaker
+
 LEADERBOARD_KEY = "leaderboard"
 LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
 DELETED_TTL = 60  # Seconds to remember that a link was deleted.
+SKIP_SECONDS = 5  # Seconds to skip Redis after it fails.
 
 # A visit can overlap with a delete: it finds the link, the link is deleted, and
 # then the visit saves its data and brings the link back. These scripts save
@@ -38,6 +42,7 @@ def init_app(app):
         socket_connect_timeout=1,  # Give up quickly if Redis is unreachable.
         socket_timeout=1,
     )
+    app.extensions["redis_breaker"] = CircuitBreaker(SKIP_SECONDS)
 
 
 def get_redis():
@@ -45,10 +50,41 @@ def get_redis():
     return current_app.extensions["redis"]
 
 
+class RedisSkipped(redis.ConnectionError):
+    """Redis failed a moment ago, so this call was not even tried."""
+
+
+@contextmanager
+def use_redis(always_try=False):
+    """Give the Redis client to a `with` block, unless Redis failed recently.
+
+    Without this, every request would wait for a timeout while Redis hangs.
+    """
+    breaker = current_app.extensions["redis_breaker"]
+    if not always_try and not breaker.allows_call():
+        raise RedisSkipped("Redis failed recently")
+
+    try:
+        yield get_redis()
+    except redis.MaxConnectionsError:
+        raise  # We are too busy ourselves. Redis did not fail.
+    except (redis.ConnectionError, redis.TimeoutError):
+        breaker.record_failure()
+        raise
+    breaker.record_success()
+
+
+def log_failure(action, error):
+    """Log a problem, but not once for every skipped call."""
+    if not isinstance(error, RedisSkipped):
+        current_app.logger.warning("Could not %s: %s", action, error)
+
+
 def is_healthy():
     """Return True if Redis answers a PING."""
     try:
-        return get_redis().ping()
+        with use_redis() as client:
+            return client.ping()
     except redis.RedisError:
         return False
 
@@ -73,10 +109,11 @@ def save_url(code, url, expires_at=None):
     milliseconds = int(seconds * 1000)
     if milliseconds > 0:
         try:
-            save = get_redis().register_script(SAVE_URL_SCRIPT)
-            save(keys=[deleted_key(code), link_key(code)], args=[url, milliseconds])
+            with use_redis() as client:
+                save = client.register_script(SAVE_URL_SCRIPT)
+                save(keys=[deleted_key(code), link_key(code)], args=[url, milliseconds])
         except redis.RedisError as error:
-            current_app.logger.warning("Could not save to the cache: %s", error)
+            log_failure("save to the cache", error)
 
 
 def find_url(code):
@@ -85,9 +122,10 @@ def find_url(code):
     If Redis is down, this also returns None, so the caller asks Postgres.
     """
     try:
-        return get_redis().get(link_key(code))
+        with use_redis() as client:
+            return client.get(link_key(code))
     except redis.RedisError as error:
-        current_app.logger.warning("Could not read from the cache: %s", error)
+        log_failure("read from the cache", error)
         return None
 
 
@@ -100,8 +138,10 @@ def forget_link(code):
     """Remove everything about this code, and mark it as deleted for a minute.
 
     The pipeline sends all commands in one trip and runs them together.
+
+    This always tries Redis, because skipping it would leave an old copy behind.
     """
-    with get_redis().pipeline() as pipe:
+    with use_redis(always_try=True) as client, client.pipeline() as pipe:
         pipe.set(deleted_key(code), 1, ex=DELETED_TTL)
         pipe.delete(link_key(code), clicks_key(code))
         pipe.zrem(LEADERBOARD_KEY, code)
@@ -123,17 +163,20 @@ def count_click(code):
     If Redis is down the click is not counted: opening the link matters more.
     """
     try:
-        count = get_redis().register_script(COUNT_CLICK_SCRIPT)
-        count(
-            keys=[deleted_key(code), clicks_key(code), LEADERBOARD_KEY], args=[code]
-        )
+        with use_redis() as client:
+            count = client.register_script(COUNT_CLICK_SCRIPT)
+            count(
+                keys=[deleted_key(code), clicks_key(code), LEADERBOARD_KEY],
+                args=[code],
+            )
     except redis.RedisError as error:
-        current_app.logger.warning("Could not count a click: %s", error)
+        log_failure("count a click", error)
 
 
 def get_clicks(code):
     """Return the number of clicks counted in Redis for this link."""
-    return int(get_redis().get(clicks_key(code)) or 0)
+    with use_redis() as client:
+        return int(client.get(clicks_key(code)) or 0)
 
 
 def codes_with_clicks():
@@ -142,23 +185,25 @@ def codes_with_clicks():
     SCAN reads the keys in small batches. KEYS would read them all at once and
     make every other request wait.
     """
-    for key in get_redis().scan_iter(match=clicks_key("*")):
-        yield key.removeprefix(clicks_key(""))
+    with use_redis() as client:
+        for key in client.scan_iter(match=clicks_key("*")):
+            yield key.removeprefix(clicks_key(""))
 
 
 def take_clicks(code):
     """Return the link's click count and remove it from Redis, in one step."""
-    return int(get_redis().getdel(clicks_key(code)) or 0)
+    with use_redis() as client:
+        return int(client.getdel(clicks_key(code)) or 0)
 
 
 def put_back_clicks(code, clicks):
     """Return clicks to Redis, adding to any that arrived in the meantime."""
-    get_redis().incrby(clicks_key(code), clicks)
+    with use_redis(always_try=True) as client:
+        client.incrby(clicks_key(code), clicks)
 
 
 def top_links(count):
     """Return (code, clicks) for the most clicked links, highest first."""
-    top = get_redis().zrange(
-        LEADERBOARD_KEY, 0, count - 1, desc=True, withscores=True
-    )
+    with use_redis() as client:
+        top = client.zrange(LEADERBOARD_KEY, 0, count - 1, desc=True, withscores=True)
     return [(code, int(score)) for code, score in top]

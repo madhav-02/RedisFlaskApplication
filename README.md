@@ -61,7 +61,8 @@ All of this is in `app/cache.py`.
   one Postgres lookup per server process (`app/shared_calls.py`).
 - **Redis is down:** links can still be created and opened, using Postgres. Clicks
   are not counted, and routes that need Redis return 503. `/health` stays 200 but
-  says `degraded`.
+  says `degraded`. After a failure the app skips Redis for 5 seconds, so requests
+  don't all wait for it (`app/circuit_breaker.py`).
 
 ## Tests
 
