@@ -35,7 +35,7 @@ def create_link():
 @bp.get("/<code>")
 def follow_link(code):
     # Codes only have letters and digits, so anything else can't be a link.
-    url = db.find_url(code) if code.isalnum() else None
+    url = links.find_url(code) if code.isalnum() else None
     if url is None:
         return {"error": "Link not found"}, 404
 

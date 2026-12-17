@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from psycopg.errors import UniqueViolation
 
-from app import db
+from app import cache, db
 from app.codes import generate_code
 
 MAX_ATTEMPTS = 5
@@ -38,3 +38,14 @@ def create_link(url):
             continue
 
     raise RuntimeError(f"No free code found after {MAX_ATTEMPTS} attempts")
+
+
+def find_url(code):
+    """Return the URL for this code, or None if there is no such link.
+
+    A URL found in Postgres is also saved to the cache, for later visits.
+    """
+    url = db.find_url(code)
+    if url is not None:
+        cache.save_url(code, url)
+    return url

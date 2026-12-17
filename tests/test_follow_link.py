@@ -22,3 +22,19 @@ def test_unknown_code_returns_404(client, path):
 
 def test_health_is_not_treated_as_a_code(client):
     assert client.get("/health").status_code == 200
+
+
+def test_visiting_a_link_saves_it_to_the_cache(client, redis_client):
+    url = "https://example.com"
+    code = client.post("/links", json={"url": url}).get_json()["code"]
+    assert redis_client.keys() == []  # Creating a link does not cache it.
+
+    client.get(f"/{code}")
+
+    assert redis_client.get(f"link:{code}") == url
+
+
+def test_unknown_code_is_not_cached(client, redis_client):
+    client.get("/nope123")
+
+    assert redis_client.keys() == []

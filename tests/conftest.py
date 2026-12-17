@@ -34,11 +34,12 @@ def test_database():
 
 @pytest.fixture
 def app():
-    """A new app, with no links left over from earlier tests."""
+    """A new app, with nothing left over from earlier tests."""
     app = create_app({"TESTING": True})
     with app.app_context():
         with get_connection() as conn:
             conn.execute("TRUNCATE links")  # Delete every row.
+        get_redis().flushdb()  # Delete every key.
     return app
 
 
@@ -50,9 +51,6 @@ def client(app):
 
 @pytest.fixture
 def redis_client(app):
-    """The app's Redis client, with the test database emptied before and after."""
+    """The app's Redis client, for looking at what the app stored."""
     with app.app_context():
-        client = get_redis()
-    client.flushdb()
-    yield client
-    client.flushdb()
+        return get_redis()
