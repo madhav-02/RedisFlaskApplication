@@ -9,3 +9,24 @@ services:
       interval: 2s
       timeout: 2s
       retries: 10
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      # Simple login for local learning only. Never use values like these in production.
+      POSTGRES_USER: shortener
+      POSTGRES_PASSWORD: shortener
+      POSTGRES_DB: shortener
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Keeps the database files when the container is removed.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shortener", "-d", "shortener"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  postgres_data:
