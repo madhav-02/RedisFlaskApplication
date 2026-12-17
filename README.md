@@ -76,6 +76,9 @@ All of this is in `app/cache.py`.
   says `degraded`. After a failure the app skips Redis for 5 seconds, so requests
   don't all wait for it (`app/circuit_breaker.py`).
 
+- **Postgres is down or too busy:** cached links still open, and everything else
+  returns 503.
+
 ## Tests
 
 ```bash

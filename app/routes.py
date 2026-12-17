@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 import redis
-from flask import Blueprint, redirect, request
+from flask import Blueprint, current_app, redirect, request
 
 from app import cache, db, links
 
@@ -12,6 +13,13 @@ bp = Blueprint("api", __name__)
 def redis_is_down(error):
     """Answer for routes that can't do their job without Redis."""
     return {"error": "Redis is unavailable, try again soon"}, 503
+
+
+@bp.errorhandler(psycopg.OperationalError)
+def postgres_is_down(error):
+    """Answer when Postgres is unreachable, or all its connections are busy."""
+    current_app.logger.warning("Postgres failed: %s", error)
+    return {"error": "The database is unavailable, try again soon"}, 503
 
 
 @bp.errorhandler(413)
