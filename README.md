@@ -75,14 +75,17 @@ uv run flask --app app delete-expired
 |---|---|---|---|
 | Cache-aside with expiry | `link:<code>` | `GET`, `SET PX` | `find_url`, `save_url` |
 | Cache invalidation | `link:<code>` | `DEL` | `forget_links` |
-| Atomic counters | `clicks:<code>` | `INCR`, `GETDEL` | `count_click`, `take_clicks` |
-| Lua scripts | `deleted:<code>` | `EVALSHA` | `save_url`, `count_click` |
-| Sorted set | `leaderboard` | `ZINCRBY`, `ZRANGE` | `count_click`, `top_links` |
+| Atomic counters | `clicks:<code>` | `INCRBY`, `GETDEL` | `save_clicks`, `take_clicks` |
+| Lua scripts | `deleted:<code>` | `EVALSHA` | `save_url`, `save_clicks` |
+| Sorted set | `leaderboard` | `ZINCRBY`, `ZRANGE` | `save_clicks`, `top_links` |
 
 All of this is in `app/cache.py`.
 
 - **Eviction:** Redis is limited to 100 MB with `volatile-lru`, so it removes old
   cached links but never click counts.
+- **Clicks:** each server process adds them up in memory and sends them to Redis once
+  a second (`app/click_buffer.py`). Stats can be a second behind, and a crash can
+  lose up to a second of clicks.
 - **Unknown codes:** Redis remembers for 1 minute that a code does not exist, as an
   empty `link:<code>`, so repeated bad requests don't reach Postgres.
 - **Popular links:** when one leaves the cache, visits that arrive together share

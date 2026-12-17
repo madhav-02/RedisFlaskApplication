@@ -1,12 +1,15 @@
 """Everything that talks to Redis lives in this file."""
 
+import atexit
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from itertools import batched
 
 import redis
 from flask import current_app
 
 from app.circuit_breaker import CircuitBreaker
+from app.click_buffer import ClickBuffer
 
 LEADERBOARD_KEY = "leaderboard"
 LEADERBOARD_SIZE = 1000  # Links to keep. More than we show, so there are spares.
@@ -14,6 +17,7 @@ LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
 DELETED_TTL = 60  # Seconds to remember that a link was deleted.
 MISSING_TTL = 60  # Seconds to remember that a code does not exist.
 MISSING = ""  # Saved in place of a URL for codes that do not exist.
+CLICK_BATCH_SIZE = 500  # Links per script run. Redis does nothing else meanwhile.
 SKIP_SECONDS = 5  # Seconds to skip Redis after it fails.
 
 # A visit can overlap with a delete: it finds the link, the link is deleted, and
@@ -34,10 +38,14 @@ for i = 1, #ARGV, 2 do
     end
 end
 """
-COUNT_CLICK_SCRIPT = """
-if redis.call('EXISTS', KEYS[1]) == 0 then
-    redis.call('INCR', KEYS[2])
-    redis.call('ZINCRBY', KEYS[3], 1, ARGV[1])
+COUNT_CLICKS_SCRIPT = """
+for i = 1, #ARGV, 2 do
+    local code, clicks = ARGV[i], ARGV[i + 1]
+    local deleted_key, clicks_key = KEYS[i + 1], KEYS[i + 2]
+    if redis.call('EXISTS', deleted_key) == 0 then
+        redis.call('INCRBY', clicks_key, clicks)
+        redis.call('ZINCRBY', KEYS[1], clicks, code)
+    end
 end
 """
 
@@ -55,6 +63,14 @@ def init_app(app):
         socket_timeout=1,
     )
     app.extensions["redis_breaker"] = CircuitBreaker(SKIP_SECONDS)
+
+    def save(clicks):
+        with app.app_context():  # The buffer saves outside of any request.
+            save_clicks(clicks)
+
+    buffer = ClickBuffer(app.config["CLICK_BUFFER_SECONDS"], save)
+    atexit.register(buffer.flush)  # Save the last clicks when the server stops.
+    app.extensions["click_buffer"] = buffer
 
 
 def get_redis():
@@ -187,23 +203,34 @@ def clicks_key(code):
 
 
 def count_click(code):
-    """Add 1 to the link's click count and to its leaderboard score.
+    """Count a click. It reaches Redis within a second, together with others.
 
-    INCR reads, adds and saves in one step, so visits at the same moment are
-    all counted. A missing counter starts at 0. ZINCRBY does the same for a
-    score in a sorted set, which Redis keeps in order from lowest to highest.
-
-    If Redis is down the click is not counted: opening the link matters more.
+    Sending every click on its own would double the trips to Redis. The price is
+    that a crash loses up to a second of clicks.
     """
-    try:
-        with use_redis() as client:
-            count = client.register_script(COUNT_CLICK_SCRIPT)
-            count(
-                keys=[deleted_key(code), clicks_key(code), LEADERBOARD_KEY],
-                args=[code],
-            )
-    except redis.RedisError as error:
-        log_failure("count a click", error)
+    current_app.extensions["click_buffer"].add(code)
+
+
+def save_clicks(clicks):
+    """Add {code: clicks} to the click counts and the leaderboard scores.
+
+    INCRBY reads, adds and saves in one step, so several servers can add to the
+    same count safely. ZINCRBY does the same for a score in a sorted set, which
+    Redis keeps in order from lowest to highest.
+
+    If Redis is down these clicks are not counted: opening links matters more.
+    """
+    for batch in batched(clicks.items(), CLICK_BATCH_SIZE):
+        keys = [LEADERBOARD_KEY]
+        args = []
+        for code, count in batch:
+            keys += [deleted_key(code), clicks_key(code)]
+            args += [code, count]
+        try:
+            with use_redis() as client:
+                client.register_script(COUNT_CLICKS_SCRIPT)(keys=keys, args=args)
+        except redis.RedisError as error:
+            log_failure("count clicks", error)
 
 
 def get_clicks(code):

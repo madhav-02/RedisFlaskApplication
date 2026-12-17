@@ -35,7 +35,8 @@ def test_database():
 @pytest.fixture
 def app():
     """A new app, with nothing left over from earlier tests."""
-    app = create_app({"TESTING": True})
+    # Save clicks right away, so tests can check them without waiting.
+    app = create_app({"TESTING": True, "CLICK_BUFFER_SECONDS": 0})
     with app.app_context():
         with get_connection() as conn:
             conn.execute("TRUNCATE links")  # Delete every row.

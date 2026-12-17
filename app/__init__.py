@@ -22,6 +22,8 @@ def create_app(config=None):
     app.config["DATABASE_POOL_SIZE"] = int(os.environ.get("DATABASE_POOL_SIZE", 10))
     # Seconds to wait for Postgres at startup, in case it is still starting too.
     app.config["DATABASE_STARTUP_TIMEOUT"] = 10
+    # Seconds to collect clicks in memory before sending them to Redis.
+    app.config["CLICK_BUFFER_SECONDS"] = 1
     # Refuse larger requests with a 413, instead of reading them into memory.
     app.config["MAX_CONTENT_LENGTH"] = 32 * 1024  # 32 KB
     app.config.update(config or {})
