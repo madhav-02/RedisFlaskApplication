@@ -73,6 +73,12 @@ def link_stats(code):
     }
 
 
+@bp.get("/leaderboard")
+def leaderboard():
+    top = cache.top_links(10)
+    return {"links": [{"code": code, "clicks": clicks} for code, clicks in top]}
+
+
 @bp.get("/<code>")
 def follow_link(code):
     # Codes only have letters and digits, so anything else can't be a link.

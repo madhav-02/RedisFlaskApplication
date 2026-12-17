@@ -114,3 +114,11 @@ def take_clicks(code):
 def put_back_clicks(code, clicks):
     """Return clicks to Redis, adding to any that arrived in the meantime."""
     get_redis().incrby(clicks_key(code), clicks)
+
+
+def top_links(count):
+    """Return (code, clicks) for the most clicked links, highest first."""
+    top = get_redis().zrange(
+        LEADERBOARD_KEY, 0, count - 1, desc=True, withscores=True
+    )
+    return [(code, int(score)) for code, score in top]
