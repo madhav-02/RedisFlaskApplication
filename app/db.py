@@ -66,3 +66,10 @@ def find_url(code):
     with get_connection() as conn:
         row = conn.execute("SELECT url FROM links WHERE code = %s", (code,)).fetchone()
     return row[0] if row else None
+
+
+def delete_link(code):
+    """Delete a link. Return True if it existed, or False if there was none."""
+    with get_connection() as conn:
+        result = conn.execute("DELETE FROM links WHERE code = %s", (code,))
+    return result.rowcount == 1

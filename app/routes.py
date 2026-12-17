@@ -32,6 +32,16 @@ def create_link():
     return body, 201
 
 
+@bp.delete("/links/<code>")
+def delete_link(code):
+    # Codes only have letters and digits, so anything else can't be a link.
+    deleted = code.isalnum() and db.delete_link(code)
+    if not deleted:
+        return {"error": "Link not found"}, 404
+
+    return "", 204  # 204 means "done, and there is nothing to send back".
+
+
 @bp.get("/<code>")
 def follow_link(code):
     # Codes only have letters and digits, so anything else can't be a link.
