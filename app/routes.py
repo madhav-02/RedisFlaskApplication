@@ -1,4 +1,4 @@
-from flask import Blueprint, request
+from flask import Blueprint, redirect, request
 
 from app import cache, db, links
 
@@ -30,3 +30,14 @@ def create_link():
 
     body = {"code": code, "url": url, "short_url": f"{request.host_url}{code}"}
     return body, 201
+
+
+@bp.get("/<code>")
+def follow_link(code):
+    # Codes only have letters and digits, so anything else can't be a link.
+    url = db.find_url(code) if code.isalnum() else None
+    if url is None:
+        return {"error": "Link not found"}, 404
+
+    # 302 means "for now", so browsers ask us again on every visit.
+    return redirect(url, code=302)
