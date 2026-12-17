@@ -62,6 +62,20 @@ def find_url(code):
     return get_redis().get(link_key(code))
 
 
-def forget_url(code):
-    """Remove this code from the cache. Does nothing if it is not there."""
-    get_redis().delete(link_key(code))
+def forget_link(code):
+    """Remove everything about this code. Does nothing if it is not there."""
+    get_redis().delete(link_key(code), clicks_key(code))
+
+
+def clicks_key(code):
+    """Return the Redis key for a link's click count, like "clicks:aB3xY9z"."""
+    return f"clicks:{code}"
+
+
+def count_click(code):
+    """Add 1 to the link's click count.
+
+    INCR reads, adds and saves in one step, so visits at the same moment are
+    all counted. A missing counter starts at 0.
+    """
+    get_redis().incr(clicks_key(code))

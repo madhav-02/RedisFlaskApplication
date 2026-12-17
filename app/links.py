@@ -77,5 +77,5 @@ def delete_link(code):
     deleted = db.delete_link(code)
     # Clear the cache even if Postgres had no such link, in case an earlier
     # delete stopped halfway and left a copy behind.
-    cache.forget_url(code)
+    cache.forget_link(code)
     return deleted

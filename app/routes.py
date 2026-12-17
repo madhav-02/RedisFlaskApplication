@@ -63,6 +63,8 @@ def follow_link(code):
     if url is None:
         return {"error": "Link not found"}, 404
 
+    cache.count_click(code)
+
     # 302 means "for now", so browsers ask us again on every visit.
     response = redirect(url, code=302)
     response.headers["X-Cache"] = "HIT" if from_cache else "MISS"

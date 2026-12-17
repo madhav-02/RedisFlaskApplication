@@ -55,3 +55,12 @@ def test_delete_clears_a_copy_left_in_the_cache(client, redis_client):
     client.delete("/links/old1234")
 
     assert redis_client.get("link:old1234") is None
+
+
+def test_delete_removes_the_click_count(client, redis_client):
+    code = create(client)
+    client.get(f"/{code}")
+
+    client.delete(f"/links/{code}")
+
+    assert redis_client.keys() == []
