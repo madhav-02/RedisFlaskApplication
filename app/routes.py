@@ -21,7 +21,11 @@ def health():
 
 @bp.post("/links")
 def create_link():
-    url = request.get_json()["url"]
+    data = request.get_json(silent=True)  # None if the body is not valid JSON.
+    url = data.get("url") if isinstance(data, dict) else None
+    if not links.is_valid_url(url):
+        return {"error": "Send JSON with a 'url' that starts with http:// or https://"}, 400
+
     code = links.create_link(url)
 
     body = {"code": code, "url": url, "short_url": f"{request.host_url}{code}"}

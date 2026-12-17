@@ -1,11 +1,27 @@
 """The steps for working with links, built from the smaller pieces."""
 
+from urllib.parse import urlsplit
+
 from psycopg.errors import UniqueViolation
 
 from app import db
 from app.codes import generate_code
 
 MAX_ATTEMPTS = 5
+
+
+def is_valid_url(url):
+    """Return True for a web address, like "https://example.com/page"."""
+    if not isinstance(url, str):
+        return False
+    # Real URLs have no spaces, line breaks or other invisible characters.
+    if " " in url or not url.isprintable():
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # Python could not make sense of it.
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def create_link(url):
