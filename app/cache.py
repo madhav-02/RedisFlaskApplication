@@ -29,3 +29,18 @@ def is_healthy():
         return get_redis().ping()
     except redis.RedisError:
         return False
+
+
+def link_key(code):
+    """Return the Redis key for a link, like "link:aB3xY9z"."""
+    return f"link:{code}"
+
+
+def save_url(code, url):
+    """Remember the URL for this code."""
+    get_redis().set(link_key(code), url)
+
+
+def find_url(code):
+    """Return the remembered URL, or None if it is not in the cache."""
+    return get_redis().get(link_key(code))
