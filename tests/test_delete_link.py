@@ -1,5 +1,7 @@
 import pytest
 
+from app import cache
+
 
 def create(client, url="https://example.com"):
     return client.post("/links", json={"url": url}).get_json()["code"]
@@ -63,4 +65,26 @@ def test_delete_removes_the_click_count(client, redis_client):
 
     client.delete(f"/links/{code}")
 
-    assert redis_client.keys() == []
+    assert redis_client.get(f"clicks:{code}") is None
+
+
+def test_visit_during_a_delete_does_not_bring_the_link_back(app, client, redis_client):
+    code = create(client)
+    client.delete(f"/links/{code}")
+
+    # A visit that found the link just before the delete does these steps after it.
+    with app.app_context():
+        cache.save_url(code, "https://example.com")
+        cache.count_click(code)
+
+    assert client.get(f"/{code}").status_code == 404
+    assert client.get("/leaderboard").get_json() == {"links": []}
+    assert redis_client.get(f"clicks:{code}") is None
+
+
+def test_deleted_marker_expires(client, redis_client):
+    code = create(client)
+
+    client.delete(f"/links/{code}")
+
+    assert 50 <= redis_client.ttl(f"deleted:{code}") <= 60

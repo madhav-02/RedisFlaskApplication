@@ -50,6 +50,7 @@ Nothing runs this automatically. On a real server, schedule it every few minutes
 | Cache-aside with expiry | `link:<code>` | `GET`, `SET PX` | `find_url`, `save_url` |
 | Cache invalidation | `link:<code>` | `DEL` | `forget_link` |
 | Atomic counters | `clicks:<code>` | `INCR`, `GETDEL` | `count_click`, `take_clicks` |
+| Lua scripts | `deleted:<code>` | `EVALSHA` | `save_url`, `count_click` |
 | Sorted set | `leaderboard` | `ZINCRBY`, `ZRANGE` | `count_click`, `top_links` |
 
 All of this is in `app/cache.py`.

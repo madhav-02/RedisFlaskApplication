@@ -7,6 +7,23 @@ from flask import current_app
 
 LEADERBOARD_KEY = "leaderboard"
 LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
+DELETED_TTL = 60  # Seconds to remember that a link was deleted.
+
+# A visit can overlap with a delete: it finds the link, the link is deleted, and
+# then the visit saves its data and brings the link back. These scripts save
+# nothing if the link was just deleted. Redis runs a script as one step, so a
+# delete can't slip in between the check and the save.
+SAVE_URL_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 0 then
+    redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
+end
+"""
+COUNT_CLICK_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 0 then
+    redis.call('INCR', KEYS[2])
+    redis.call('ZINCRBY', KEYS[3], 1, ARGV[1])
+end
+"""
 
 
 def init_app(app):
@@ -56,7 +73,8 @@ def save_url(code, url, expires_at=None):
     milliseconds = int(seconds * 1000)
     if milliseconds > 0:
         try:
-            get_redis().set(link_key(code), url, px=milliseconds)
+            save = get_redis().register_script(SAVE_URL_SCRIPT)
+            save(keys=[deleted_key(code), link_key(code)], args=[url, milliseconds])
         except redis.RedisError as error:
             current_app.logger.warning("Could not save to the cache: %s", error)
 
@@ -73,9 +91,18 @@ def find_url(code):
         return None
 
 
+def deleted_key(code):
+    """Return the Redis key that marks a link as just deleted."""
+    return f"deleted:{code}"
+
+
 def forget_link(code):
-    """Remove everything about this code. Does nothing if it is not there."""
+    """Remove everything about this code, and mark it as deleted for a minute.
+
+    The pipeline sends all commands in one trip and runs them together.
+    """
     with get_redis().pipeline() as pipe:
+        pipe.set(deleted_key(code), 1, ex=DELETED_TTL)
         pipe.delete(link_key(code), clicks_key(code))
         pipe.zrem(LEADERBOARD_KEY, code)
         pipe.execute()
@@ -93,15 +120,13 @@ def count_click(code):
     all counted. A missing counter starts at 0. ZINCRBY does the same for a
     score in a sorted set, which Redis keeps in order from lowest to highest.
 
-    The pipeline sends both commands in one trip and runs them together.
-
     If Redis is down the click is not counted: opening the link matters more.
     """
     try:
-        with get_redis().pipeline() as pipe:
-            pipe.incr(clicks_key(code))
-            pipe.zincrby(LEADERBOARD_KEY, 1, code)
-            pipe.execute()
+        count = get_redis().register_script(COUNT_CLICK_SCRIPT)
+        count(
+            keys=[deleted_key(code), clicks_key(code), LEADERBOARD_KEY], args=[code]
+        )
     except redis.RedisError as error:
         current_app.logger.warning("Could not count a click: %s", error)
 
