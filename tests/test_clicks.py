@@ -86,3 +86,87 @@ def test_flush_clicks_command(app, client):
     assert result.output == "Moved 1 clicks to Postgres.\n"
     with app.app_context():
         assert db.find_details(code)["clicks"] == 1
+
+
+@pytest.fixture
+def small_batches(monkeypatch):
+    """Flush 2 links at a time, and return the list of batches saved."""
+    monkeypatch.setattr(links, "FLUSH_BATCH_SIZE", 2)
+    batches = []
+    real_add_clicks = db.add_clicks
+
+    def recording_add_clicks(clicks):
+        batches.append(clicks)
+        real_add_clicks(clicks)
+
+    monkeypatch.setattr(db, "add_clicks", recording_add_clicks)
+    return batches
+
+
+def test_flush_saves_several_links_at_once(app, redis_client, small_batches):
+    codes = ["a", "b", "c", "d", "e"]
+    with app.app_context():
+        for number, code in enumerate(codes, start=1):
+            db.save_link(code, "https://example.com")
+            redis_client.set(f"clicks:{code}", number)
+
+        assert links.flush_clicks() == 15
+
+        saved = [db.find_details(code)["clicks"] for code in codes]
+    assert saved == [1, 2, 3, 4, 5]
+    assert [len(batch) for batch in small_batches] == [2, 2, 1]
+
+
+def test_failed_batch_goes_back_and_saved_batches_stay(
+    app, redis_client, small_batches, monkeypatch
+):
+    codes = ["a", "b", "c", "d"]
+    with app.app_context():
+        for code in codes:
+            db.save_link(code, "https://example.com")
+            redis_client.set(f"clicks:{code}", 1)
+
+        save_batch = db.add_clicks
+
+        def fail_on_second_batch(clicks):
+            if small_batches:
+                raise psycopg.OperationalError("Postgres went away")
+            save_batch(clicks)
+
+        monkeypatch.setattr(db, "add_clicks", fail_on_second_batch)
+        with pytest.raises(psycopg.OperationalError):
+            links.flush_clicks()
+
+        in_postgres = sum(db.find_details(code)["clicks"] for code in codes)
+    assert in_postgres == 2
+    assert len(redis_client.keys("clicks:*")) == 2
+
+
+def test_flush_ignores_clicks_of_deleted_links(app, redis_client):
+    redis_client.set("clicks:gone", 5)
+    with app.app_context():
+        db.save_link("abc", "https://example.com")
+        redis_client.set("clicks:abc", 1)
+
+        links.flush_clicks()
+
+        assert db.find_details("abc")["clicks"] == 1
+    assert redis_client.keys() == []
+
+
+def test_no_clicks_are_lost_while_flushing(app, redis_client):
+    with app.app_context():
+        db.save_link("abc", "https://example.com")
+
+    def click(number):
+        with app.app_context():
+            cache.count_click("abc")
+            if number % 50 == 0:
+                links.flush_clicks()
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        list(pool.map(click, range(500)))
+
+    with app.app_context():
+        links.flush_clicks()
+        assert db.find_details("abc")["clicks"] == 500

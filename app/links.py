@@ -1,5 +1,6 @@
 """The steps for working with links, built from the smaller pieces."""
 
+from itertools import batched
 from urllib.parse import urlsplit
 
 from psycopg.errors import UniqueViolation
@@ -11,6 +12,7 @@ from app.shared_calls import SharedCalls
 MAX_ATTEMPTS = 5
 MAX_URL_LENGTH = 2048  # Characters. Every cached URL uses Redis memory.
 MAX_EXPIRES_IN = 10 * 365 * 24 * 60 * 60  # Seconds in 10 years.
+FLUSH_BATCH_SIZE = 500  # Links to move to Postgres at a time.
 
 lookups = SharedCalls()
 
@@ -98,16 +100,16 @@ def delete_link(code):
 def flush_clicks():
     """Move all click counts from Redis to Postgres. Return how many were moved.
 
-    If the program is killed between the two steps, one link's clicks are lost.
+    If the program is killed between the two steps, one batch of clicks is lost.
     That is fine for statistics, but would not be for something like payments.
     """
     total = 0
-    for code in cache.codes_with_clicks():
-        clicks = cache.take_clicks(code)
+    for codes in batched(cache.codes_with_clicks(), FLUSH_BATCH_SIZE):
+        clicks = cache.take_clicks(codes)
         try:
-            db.add_clicks(code, clicks)
+            db.add_clicks(clicks)
         except Exception:
-            cache.put_back_clicks(code, clicks)
+            cache.put_back_clicks(clicks)
             raise
-        total += clicks
+        total += sum(clicks.values())
     return total

@@ -208,20 +208,30 @@ def codes_with_clicks():
     make every other request wait.
     """
     with use_redis() as client:
-        for key in client.scan_iter(match=clicks_key("*")):
+        for key in client.scan_iter(match=clicks_key("*"), count=1000):
             yield key.removeprefix(clicks_key(""))
 
 
-def take_clicks(code):
-    """Return the link's click count and remove it from Redis, in one step."""
-    with use_redis() as client:
-        return int(client.getdel(clicks_key(code)) or 0)
+def take_clicks(codes):
+    """Remove these links' click counts from Redis, and return {code: clicks}.
+
+    GETDEL reads and removes a count in one step, so a click that arrives right
+    after it starts a new count. The pipeline sends them all in one trip.
+    """
+    with use_redis() as client, client.pipeline() as pipe:
+        for code in codes:
+            pipe.getdel(clicks_key(code))
+        counts = pipe.execute()
+    # SCAN may return a key twice. The second time, its count is already gone.
+    return {code: int(count) for code, count in zip(codes, counts) if count}
 
 
-def put_back_clicks(code, clicks):
-    """Return clicks to Redis, adding to any that arrived in the meantime."""
-    with use_redis(always_try=True) as client:
-        client.incrby(clicks_key(code), clicks)
+def put_back_clicks(clicks):
+    """Return {code: clicks} to Redis, adding to any that arrived since."""
+    with use_redis(always_try=True) as client, client.pipeline() as pipe:
+        for code, count in clicks.items():
+            pipe.incrby(clicks_key(code), count)
+        pipe.execute()
 
 
 def top_links(count):

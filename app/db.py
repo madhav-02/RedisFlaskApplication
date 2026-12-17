@@ -105,9 +105,17 @@ def find_details(code):
         return cursor.execute("SELECT * FROM links WHERE code = %s", (code,)).fetchone()
 
 
-def add_clicks(code, clicks):
-    """Add clicks to a link's saved total. Does nothing if the link is gone."""
+def add_clicks(clicks):
+    """Add {code: clicks} to the saved totals. Links that are gone are ignored.
+
+    unnest turns the two lists into rows, so one statement updates every link.
+    """
     with get_connection() as conn:
         conn.execute(
-            "UPDATE links SET clicks = clicks + %s WHERE code = %s", (clicks, code)
+            """
+            UPDATE links SET clicks = links.clicks + new.clicks
+            FROM unnest(%s::text[], %s::bigint[]) AS new (code, clicks)
+            WHERE links.code = new.code
+            """,
+            (list(clicks.keys()), list(clicks.values())),
         )
