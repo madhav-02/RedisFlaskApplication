@@ -14,9 +14,10 @@ def test_health_reports_unreachable_redis():
 
     response = app.test_client().get("/health")
 
-    assert response.status_code == 503
+    # Links still work without Redis, so the server should keep getting visitors.
+    assert response.status_code == 200
     assert response.get_json() == {
-        "status": "error",
+        "status": "degraded",
         "redis": "unreachable",
         "postgres": "ok",
     }

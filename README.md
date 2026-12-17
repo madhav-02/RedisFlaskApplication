@@ -58,7 +58,8 @@ All of this is in `app/cache.py`.
 - **Eviction:** Redis is limited to 100 MB with `volatile-lru`, so it removes old
   cached links but never click counts.
 - **Redis is down:** links can still be created and opened, using Postgres. Clicks
-  are not counted, and routes that need Redis return 503.
+  are not counted, and routes that need Redis return 503. `/health` stays 200 but
+  says `degraded`.
 
 ## Tests
 

@@ -21,16 +21,26 @@ def request_too_large(error):
 
 @bp.get("/health")
 def health():
+    """Say whether this server can do its job.
+
+    Load balancers stop sending visitors to a server that answers 503. Links
+    still work without Redis, so only a missing Postgres is an error.
+    """
     redis_ok = cache.is_healthy()
     postgres_ok = db.is_healthy()
-    all_ok = redis_ok and postgres_ok
+    if not postgres_ok:
+        status = "error"
+    elif not redis_ok:
+        status = "degraded"
+    else:
+        status = "ok"
 
     body = {
-        "status": "ok" if all_ok else "error",
+        "status": status,
         "redis": "ok" if redis_ok else "unreachable",
         "postgres": "ok" if postgres_ok else "unreachable",
     }
-    return body, 200 if all_ok else 503
+    return body, 200 if postgres_ok else 503
 
 
 @bp.post("/links")
