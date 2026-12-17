@@ -53,6 +53,8 @@ Move click counts from Redis to Postgres:
 uv run flask --app app flush-clicks
 ```
 
+This also updates the leaderboard and trims it to the top 1,000 links.
+
 Nothing runs this automatically. On a real server, schedule it every few minutes.
 
 ## How Redis is used

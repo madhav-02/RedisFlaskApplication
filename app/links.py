@@ -113,4 +113,5 @@ def flush_clicks():
             raise
         cache.raise_scores(totals)
         total += sum(clicks.values())
+    cache.trim_leaderboard()
     return total

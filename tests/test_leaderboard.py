@@ -107,3 +107,30 @@ def test_clicks_are_not_counted_twice_if_updating_scores_fails(
             pass
         assert db.find_details(code)["clicks"] == 1
     assert redis_client.get(f"clicks:{code}") is None
+
+
+def test_flush_keeps_only_the_top_links(app, redis_client, monkeypatch):
+    monkeypatch.setattr(cache, "LEADERBOARD_SIZE", 2)
+    redis_client.zadd("leaderboard", {"low": 1, "middle": 2, "high": 3})
+
+    with app.app_context():
+        links.flush_clicks()
+
+    assert redis_client.zrange("leaderboard", 0, -1) == ["middle", "high"]
+
+
+def test_slow_but_steady_link_still_reaches_the_leaderboard(
+    app, client, redis_client, monkeypatch
+):
+    monkeypatch.setattr(cache, "LEADERBOARD_SIZE", 1)
+    burst, steady = create(client), create(client)
+    for _ in range(3):
+        client.get(f"/{burst}")
+
+    for _ in range(4):  # One click per flush, so it is trimmed several times.
+        client.get(f"/{steady}")
+        with app.app_context():
+            links.flush_clicks()
+
+    top = client.get("/leaderboard").get_json()["links"]
+    assert top == [{"code": steady, "clicks": 4}]

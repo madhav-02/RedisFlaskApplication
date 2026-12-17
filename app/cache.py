@@ -9,6 +9,7 @@ from flask import current_app
 from app.circuit_breaker import CircuitBreaker
 
 LEADERBOARD_KEY = "leaderboard"
+LEADERBOARD_SIZE = 1000  # Links to keep. More than we show, so there are spares.
 LINK_TTL = 60 * 60  # Seconds to keep a link in the cache: 1 hour.
 DELETED_TTL = 60  # Seconds to remember that a link was deleted.
 MISSING_TTL = 60  # Seconds to remember that a code does not exist.
@@ -253,7 +254,8 @@ def top_links(count):
 def raise_scores(totals):
     """Raise leaderboard scores to the real totals, given as {code: total}.
 
-    This repairs scores that are too low because Redis lost some data.
+    This repairs scores that are too low because the link was trimmed from the
+    leaderboard, or because Redis lost some data.
     """
     keys = [LEADERBOARD_KEY]
     args = []
@@ -262,3 +264,10 @@ def raise_scores(totals):
         args += [code, total]
     with use_redis() as client:
         client.register_script(RAISE_SCORES_SCRIPT)(keys=keys, args=args)
+
+
+def trim_leaderboard():
+    """Keep only the links with the most clicks, so the leaderboard stays small."""
+    with use_redis() as client:
+        # Ranks go from the lowest score (0) to the highest (-1).
+        client.zremrangebyrank(LEADERBOARD_KEY, 0, -LEADERBOARD_SIZE - 1)
