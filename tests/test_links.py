@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import psycopg
 import pytest
 
@@ -78,3 +80,12 @@ def test_codes_are_case_sensitive():
     save_link("abc", "https://example.com")
 
     assert find_url("ABC") is None
+
+
+def test_link_is_found_only_until_it_expires():
+    now = datetime.now(timezone.utc)
+    save_link("old", "https://example.com", now - timedelta(seconds=1))
+    save_link("new", "https://example.com", now + timedelta(minutes=1))
+
+    assert find_url("old") is None
+    assert find_url("new") == "https://example.com"

@@ -65,9 +65,18 @@ def save_link(code, url, expires_at=None):
 
 
 def find_url(code):
-    """Return the URL saved under this code, or None if there is no such link."""
+    """Return the URL saved under this code.
+
+    Returns None if there is no such link, or if it has expired.
+    """
     with get_connection() as conn:
-        row = conn.execute("SELECT url FROM links WHERE code = %s", (code,)).fetchone()
+        row = conn.execute(
+            """
+            SELECT url FROM links
+            WHERE code = %s AND (expires_at IS NULL OR expires_at > now())
+            """,
+            (code,),
+        ).fetchone()
     return row[0] if row else None
 
 
